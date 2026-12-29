@@ -82,9 +82,13 @@ local function formatTimeRemaining(expireEpoch, compact)
 	local secs = diff % 60
 
 	if compact then
-		if days > 0 then return string.format("%dd %dh %dm", days, hours, mins)
-		elseif hours > 0 then return string.format("%dh %dm", hours, mins)
-		else return string.format("%dm %ds", mins, secs) end
+		if days > 0 then
+			return string.format("%dd %dh %dm", days, hours, mins)
+		elseif hours > 0 then
+			return string.format("%dh %dm", hours, mins)
+		else
+			return string.format("%dm %ds", mins, secs)
+		end
 	end
 
 	if days > 0 then
@@ -122,27 +126,25 @@ local function verifyKey(rawKey)
 		return false, "กรุณากรอกคีย์", 0
 	end
 
-	-- 1) ตรวจจาก GitHub keys.json ก่อน
 	local remote = fetchRemoteKeys()
 	if remote then
 		local entry = remote[key]
 		if type(entry) == "table" then
 			local expEpoch = normalizeExpireEpoch(entry.expireAt)
 			if not expEpoch then
-				return false, "ข้อมูลวันหมดอายุของคีย์ไม่ถูกต้อง", 0
+				return false, "ข้อมูลวันหมดอายุไม่ถูกต้อง", 0
 			end
 			if nowEpoch() > expEpoch then
 				return false, "คีย์นี้หมดอายุแล้ว", expEpoch
 			end
 			return true, "ปลดล็อกสำเร็จ (GitHub)", expEpoch
 		end
-		return false, "ไม่พบคีย์ใน keys.json", 0
+		return false, "คีย์ไม่ถูกต้อง", 0
 	end
 
-	-- 2) สำรองเฉพาะคีย์ออฟไลน์ในเครื่องหากโหลด GitHub ไม่ได้
 	local info = KeyConfig.Keys[key] or KeyConfig.Keys[tostring(rawKey or "")]
 	if not info then
-		return false, "โหลด keys.json ไม่สำเร็จ / คีย์ไม่ถูกต้อง", 0
+		return false, "คีย์ไม่ถูกต้อง", 0
 	end
 	local expire = os.time({
 		year = info.Year,
@@ -155,7 +157,7 @@ local function verifyKey(rawKey)
 	if nowEpoch() > expire then
 		return false, "คีย์นี้หมดอายุแล้ว", expire
 	end
-	return true, "ปลดล็อกสำเร็จ (Offline)", expire
+	return true, "ปลดล็อกสำเร็จ", expire
 end
 
 local function saveDeviceKey(rawKey, expire)
@@ -196,11 +198,12 @@ local function loadSavedDeviceKey()
 	if not data or data.device ~= devId then
 		return nil
 	end
-	if data.expire and nowEpoch() <= data.expire then
-		local ok, _, expire = verifyKey(data.key)
-		if ok then
-			return data.key, expire
-		end
+	if data.expire and nowEpoch() > data.expire then
+		return nil
+	end
+	local ok, _, expire = verifyKey(data.key)
+	if ok then
+		return data.key, expire
 	end
 	return nil
 end
@@ -226,50 +229,99 @@ local State = {
 	LastTargetTime = nil,
 }
 
+local AIM_PARTS = { "Head", "Neck", "Body", "Legs" }
+local AIM_MODES = { "Auto", "RMB", "Toggle" }
+
 local Warz = {
 	SpeedEnabled = false,
 	SpeedValue = 16,
+
 	FOVEnabled = false,
 	FOVValue = 70,
 	FOVShow = true,
 	FOVRadius = 160,
 	FOVColor = Color3.fromRGB(168, 85, 247),
 	CrosshairShow = true,
+
 	AimEnabled = false,
 	AimMode = isTouchDevice and "Auto" or "RMB",
+	AimBalance = 100,
 	AimSensitivity = 100,
 	AimPrediction = 0.11,
 	AimLeadMultiplier = 1.35,
 	AimHeadOffset = 0.42,
 	AimTargetPart = "Head",
+	AimHoldKey = Enum.UserInputType.MouseButton2,
 	AimVisibleOnly = false,
 	AimTeamCheck = true,
 	AimBoneTracking = true,
 	AimFirstPersonSnap = true,
 	AimSnapDirect = true,
+
 	ESPEnabled = false,
+	ESPShowName = true,
+	ESPShowHP = true,
+	ESPShowTracer = true,
 	ESPMaxDistance = 1200,
 	ESPColor = Color3.fromRGB(168, 85, 247),
+
 	HitboxEnabled = false,
 	HitboxSize = 20,
+
 	GodEnabled = false,
 }
 
 local Themes = {
 	Dark = {
+		Base = Color3.fromRGB(10, 11, 14),
 		Glass = Color3.fromRGB(18, 20, 24),
+		Sidebar = Color3.fromRGB(13, 14, 17),
 		Card = Color3.fromRGB(24, 26, 31),
+		CardHover = Color3.fromRGB(34, 37, 44),
+		Field = Color3.fromRGB(28, 31, 38),
 		Accent = Color3.fromRGB(255, 255, 255),
+		Accent2 = Color3.fromRGB(160, 166, 178),
 		Text = Color3.fromRGB(248, 250, 252),
 		SubText = Color3.fromRGB(165, 171, 182),
 		Muted = Color3.fromRGB(110, 116, 128),
+		KnobOn = Color3.fromRGB(12, 13, 16),
 		StrokeTop = Color3.fromRGB(255, 255, 255),
 		StrokeDim = Color3.fromRGB(72, 76, 86),
+		Danger = Color3.fromRGB(255, 110, 120),
+		Shadow = Color3.fromRGB(0, 0, 0),
+		GlassTrans = 0.14,
+	},
+	Light = {
+		Base = Color3.fromRGB(238, 240, 244),
+		Glass = Color3.fromRGB(248, 249, 252),
+		Sidebar = Color3.fromRGB(228, 231, 236),
+		Card = Color3.fromRGB(255, 255, 255),
+		CardHover = Color3.fromRGB(232, 235, 241),
+		Field = Color3.fromRGB(222, 226, 234),
+		Accent = Color3.fromRGB(16, 17, 20),
+		Accent2 = Color3.fromRGB(92, 97, 108),
+		Text = Color3.fromRGB(14, 15, 18),
+		SubText = Color3.fromRGB(82, 87, 98),
+		Muted = Color3.fromRGB(126, 132, 144),
+		KnobOn = Color3.fromRGB(255, 255, 255),
+		StrokeTop = Color3.fromRGB(16, 17, 20),
+		StrokeDim = Color3.fromRGB(175, 180, 190),
+		Danger = Color3.fromRGB(185, 45, 65),
+		Shadow = Color3.fromRGB(20, 22, 28),
+		GlassTrans = 0.18,
 	},
 }
+
 local Theme = Themes.Dark
-local connections = {}
+local ThemeHooks, connections = {}, {}
+local function OnTheme(fn) table.insert(ThemeHooks, fn); pcall(fn) end
 local function connect(sig, fn) local c = sig:Connect(fn); table.insert(connections, c); return c end
+local function tween(inst, dur, goal, style, dir)
+	if not inst or not inst.Parent then return nil end
+	local tw = Services.Tween:Create(inst, TweenInfo.new(dur or 0.16, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), goal)
+	tw:Play()
+	return tw
+end
 local function new(className, props, parent)
 	local inst = Instance.new(className)
 	if inst:IsA("GuiObject") then inst.BorderSizePixel = 0 end
@@ -282,6 +334,19 @@ local function corner(parent, r) return new("UICorner", { CornerRadius = r == "f
 local function stroke(parent, color, thickness, transparency)
 	return new("UIStroke", { Color = color or Theme.StrokeDim, Thickness = thickness or 1, Transparency = transparency or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, parent)
 end
+local function glassBorder(parent, thick, topTrans, botTrans)
+	local st = stroke(parent, Theme.StrokeTop, thick or 1.2, 0)
+	new("UIGradient", {
+		Rotation = 45,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, topTrans or 0.42),
+			NumberSequenceKeypoint.new(0.5, 0.86),
+			NumberSequenceKeypoint.new(1, botTrans or 0.74),
+		}),
+	}, st)
+	OnTheme(function() st.Color = Theme.StrokeTop end)
+	return st
+end
 local function label(parent, txt, size, color, font, pos, sz, alignX)
 	return new("TextLabel", {
 		BackgroundTransparency = 1, Text = txt or "", TextSize = size or 13, TextColor3 = color or Theme.Text,
@@ -289,9 +354,18 @@ local function label(parent, txt, size, color, font, pos, sz, alignX)
 		TextXAlignment = alignX or Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 	}, parent)
 end
+local function applyAvatar(imgLabel, userId)
+	imgLabel.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=150&h=150"
+	task.spawn(function()
+		local ok, content = pcall(function()
+			return Services.Players:GetUserThumbnailAsync(userId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+		end)
+		if ok and content and imgLabel and imgLabel.Parent then imgLabel.Image = content end
+	end)
+end
 
 --==================================================
--- 3) ROOT GUI, TOP PILL & AIM LOOP
+-- 3) ROOT GUI, OVERLAYS, CROSSHAIR, TOP PILL & TOAST
 --==================================================
 local gui = new("ScreenGui", {
 	Name = "ChopperWarzUI",
@@ -301,13 +375,81 @@ local gui = new("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, playerGui)
 
+local OverlayLayer = new("Frame", {
+	Name = "OverlayLayer",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	ZIndex = 5,
+}, gui)
+
+local FOVGuiFrame = new("Frame", {
+	Name = "FOVCircleGui",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(Warz.FOVRadius * 2, Warz.FOVRadius * 2),
+	BackgroundTransparency = 1,
+	Visible = false,
+	ZIndex = 6,
+}, OverlayLayer)
+corner(FOVGuiFrame, "full")
+local FOVGuiStroke = stroke(FOVGuiFrame, Warz.FOVColor, 1.6, 0.25)
+
+local CrosshairRoot = new("Frame", {
+	Name = "CenterCrosshair",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(36, 36),
+	BackgroundTransparency = 1,
+	Visible = false,
+	ZIndex = 7,
+}, OverlayLayer)
+local chDot = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 8 }, CrosshairRoot); corner(chDot, "full")
+local chTop = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0.5, -5), Size = UDim2.fromOffset(2, 8), BackgroundColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 8 }, CrosshairRoot); corner(chTop, "full")
+local chBot = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 5), Size = UDim2.fromOffset(2, 8), BackgroundColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 8 }, CrosshairRoot); corner(chBot, "full")
+local chLeft = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.5, -5, 0.5, 0), Size = UDim2.fromOffset(8, 2), BackgroundColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 8 }, CrosshairRoot); corner(chLeft, "full")
+local chRight = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.5, 5, 0.5, 0), Size = UDim2.fromOffset(8, 2), BackgroundColor3 = Color3.fromRGB(255, 255, 255), ZIndex = 8 }, CrosshairRoot); corner(chRight, "full")
+
+local function setCrosshairColor(col)
+	chDot.BackgroundColor3 = col
+	chTop.BackgroundColor3 = col
+	chBot.BackgroundColor3 = col
+	chLeft.BackgroundColor3 = col
+	chRight.BackgroundColor3 = col
+end
+
 local TopPill = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12),
-	Size = UDim2.fromOffset(410, 30), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.2, Visible = false, ZIndex = 60,
+	Size = UDim2.fromOffset(390, 30), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.2, Visible = false, ZIndex = 60,
 }, gui)
-corner(TopPill, "full"); stroke(TopPill, Theme.StrokeDim, 1, 0.3)
-local PillText = label(TopPill, "WARZ HUB • READY", 11, Theme.Text, Enum.Font.GothamBold, UDim2.fromOffset(12, 0), UDim2.new(1, -24, 1, 0), Enum.TextXAlignment.Center)
-PillText.ZIndex = 61
+corner(TopPill, "full"); glassBorder(TopPill, 1, 0.4, 0.8)
+local PillDot = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), Size = UDim2.fromOffset(7, 7), BackgroundColor3 = Theme.Accent, ZIndex = 61 }, TopPill); corner(PillDot, "full")
+local PillText = label(TopPill, "WARZ HUB  •  60 FPS  •  0 MS  •  KEY: --", 11, Theme.Text, Enum.Font.GothamBold, UDim2.fromOffset(24, 0), UDim2.new(1, -30, 1, 0), Enum.TextXAlignment.Center); PillText.ZIndex = 61
+
+local ToastHolder = new("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -18), Size = UDim2.fromOffset(290, 200), BackgroundTransparency = 1, ZIndex = 95 }, gui)
+new("UIListLayout", { VerticalAlignment = Enum.VerticalAlignment.Bottom, HorizontalAlignment = Enum.HorizontalAlignment.Right, Padding = UDim.new(0, 8) }, ToastHolder)
+
+local function Notify(title, msg)
+	if State.Destroyed then return end
+	local card = new("Frame", { Size = UDim2.fromOffset(276, 50), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 1, ZIndex = 96 }, ToastHolder)
+	corner(card, 12); glassBorder(card, 1, 0.4, 0.8)
+	local bar = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.fromOffset(3, 28), BackgroundColor3 = Theme.Accent, ZIndex = 97 }, card); corner(bar, "full")
+	local t1 = label(card, title, 12, Theme.Text, Enum.Font.GothamBold, UDim2.fromOffset(18, 8), UDim2.new(1, -26, 0, 16)); t1.ZIndex = 97
+	local t2 = label(card, msg, 11, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(18, 25), UDim2.new(1, -26, 0, 15)); t2.ZIndex = 97
+	tween(card, 0.22, { BackgroundTransparency = 0.14 })
+	task.delay(2.4, function()
+		if card and card.Parent then
+			local tw = tween(card, 0.22, { BackgroundTransparency = 1 })
+			if tw then tw.Completed:Connect(function() if card then card:Destroy() end end) end
+		end
+	end)
+end
+
+--==================================================
+-- 4) WARZ ENGINE (DRAWING + GUI ESP, FOV, AIM, HITBOX, GOD)
+--==================================================
+local ESPCache = {}
+local SavedHitbox = {}
+local SavedMaxHealth = nil
 
 local function getCamera()
 	local cam = workspace.CurrentCamera
@@ -315,30 +457,255 @@ local function getCamera()
 	return Camera
 end
 
+local HasDrawing = false
+local FOVCircle = nil
+pcall(function()
+	if Drawing and Drawing.new then
+		local c = Drawing.new("Circle")
+		c.Thickness = 1.6
+		c.NumSides = 64
+		c.Filled = false
+		c.Transparency = 0.85
+		c.Color = Warz.FOVColor
+		c.Visible = false
+		FOVCircle = c
+		HasDrawing = true
+	end
+end)
+
+local function hideESPEntry(entry)
+	if not entry then return end
+	if entry.Drawing then
+		pcall(function() entry.Drawing.Box.Visible = false end)
+		pcall(function() entry.Drawing.Line.Visible = false end)
+		pcall(function() entry.Drawing.Name.Visible = false end)
+		pcall(function() entry.Drawing.HPBg.Visible = false end)
+		pcall(function() entry.Drawing.HPBar.Visible = false end)
+	end
+	if entry.Gui then
+		entry.Gui.Box.Visible = false
+		entry.Gui.Line.Visible = false
+		entry.Gui.Name.Visible = false
+		entry.Gui.HPBg.Visible = false
+	end
+end
+
+local function removeESP(plr)
+	local entry = ESPCache[plr]
+	if not entry then return end
+	if entry.Drawing then
+		pcall(function() entry.Drawing.Box:Remove() end)
+		pcall(function() entry.Drawing.Line:Remove() end)
+		pcall(function() entry.Drawing.Name:Remove() end)
+		pcall(function() entry.Drawing.HPBg:Remove() end)
+		pcall(function() entry.Drawing.HPBar:Remove() end)
+	end
+	if entry.Gui and entry.Gui.Root then
+		pcall(function() entry.Gui.Root:Destroy() end)
+	end
+	ESPCache[plr] = nil
+end
+
+local function ensureESP(plr)
+	if ESPCache[plr] then return ESPCache[plr] end
+	local drawData = nil
+	if HasDrawing then
+		pcall(function()
+			local b = Drawing.new("Square"); b.Thickness = 1.5; b.Filled = false; b.Color = Warz.ESPColor; b.Visible = false
+			local l = Drawing.new("Line"); l.Thickness = 1.3; l.Color = Warz.ESPColor; l.Visible = false
+			local n = Drawing.new("Text"); n.Size = 13; n.Center = true; n.Outline = true; n.OutlineColor = Color3.fromRGB(0, 0, 0); n.Color = Color3.fromRGB(255, 255, 255); n.Visible = false
+			local hpBg = Drawing.new("Square"); hpBg.Filled = true; hpBg.Color = Color3.fromRGB(10, 10, 14); hpBg.Transparency = 0.85; hpBg.Visible = false
+			local hpBar = Drawing.new("Square"); hpBar.Filled = true; hpBar.Color = Color3.fromRGB(52, 211, 153); hpBar.Transparency = 0.95; hpBar.Visible = false
+			drawData = { Box = b, Line = l, Name = n, HPBg = hpBg, HPBar = hpBar }
+		end)
+	end
+	local root = new("Frame", { Name = "ESP_" .. plr.Name, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 4 }, OverlayLayer)
+	local box = new("Frame", { BackgroundTransparency = 1, Visible = false, ZIndex = 4 }, root)
+	stroke(box, Warz.ESPColor, 1.5, 0)
+	local nameLbl = new("TextLabel", { BackgroundTransparency = 1, TextSize = 12, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(255, 255, 255), TextStrokeTransparency = 0.25, Visible = false, ZIndex = 5 }, root)
+	local hpBg = new("Frame", { BackgroundColor3 = Color3.fromRGB(10, 10, 14), Visible = false, ZIndex = 4 }, root)
+	local hpBar = new("Frame", { BackgroundColor3 = Color3.fromRGB(52, 211, 153), Size = UDim2.fromScale(1, 1), ZIndex = 5 }, hpBg)
+	local line = new("Frame", { BackgroundColor3 = Warz.ESPColor, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(1, 1), Visible = false, ZIndex = 3 }, root)
+	local data = { Drawing = drawData, Gui = { Root = root, Box = box, Name = nameLbl, HPBg = hpBg, HPBar = hpBar, Line = line } }
+	ESPCache[plr] = data
+	return data
+end
+
+local function resetHitboxes()
+	for part, origSize in pairs(SavedHitbox) do
+		if part and part.Parent then
+			pcall(function()
+				part.Size = origSize
+				part.Transparency = 0
+				part.CanCollide = true
+			end)
+		end
+	end
+	table.clear(SavedHitbox)
+end
+
+local function applyHitboxes()
+	local scale = math.clamp(Warz.HitboxSize / 20, 1, 5)
+	for _, plr in ipairs(Services.Players:GetPlayers()) do
+		if plr ~= LocalPlayer and plr.Character then
+			local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+			if hrp and hrp:IsA("BasePart") then
+				if not SavedHitbox[hrp] then SavedHitbox[hrp] = hrp.Size end
+				local base = SavedHitbox[hrp]
+				pcall(function()
+					hrp.Size = base * Vector3.new(scale, scale, scale)
+					hrp.Transparency = 0.75
+					hrp.CanCollide = false
+				end)
+			end
+		end
+	end
+end
+
+local function findBasePart(char, names)
+	for _, n in ipairs(names) do
+		local inst = char:FindFirstChild(n)
+		if inst and inst:IsA("BasePart") then return inst end
+	end
+	return nil
+end
+
+local function getAimPointFromCharacter(char)
+	if not char then return nil, nil end
+	local mode = Warz.AimTargetPart
+	local head = findBasePart(char, { "Head", "FakeHead", "HeadHitbox" })
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local sitOffset = (hum and hum.Sit) and -0.45 or 0
+
+	if mode == "Head" then
+		if head then
+			local pos = head.Position
+			if Warz.AimBoneTracking then
+				local att = head:FindFirstChild("FaceCenterAttachment") or head:FindFirstChild("HatAttachment")
+				if att and att:IsA("Attachment") then pos = att.WorldPosition end
+			end
+			local lift = math.clamp(head.Size.Y * 0.35 + Warz.AimHeadOffset, 0.25, 0.95)
+			return head, pos + Vector3.new(0, lift + sitOffset, 0)
+		end
+		local hrp = findBasePart(char, { "HumanoidRootPart", "UpperTorso", "Torso" })
+		if hrp then return hrp, hrp.Position + Vector3.new(0, 2.35 + sitOffset, 0) end
+	elseif mode == "Neck" then
+		local torso = findBasePart(char, { "UpperTorso", "Torso", "HumanoidRootPart" })
+		if head and torso then return head, head.Position:Lerp(torso.Position, 0.35) + Vector3.new(0, sitOffset * 0.5, 0) end
+		if head then return head, head.Position - Vector3.new(0, 0.45, 0) end
+	elseif mode == "Body" then
+		local torso = findBasePart(char, { "UpperTorso", "Torso", "HumanoidRootPart" })
+		if torso then return torso, torso.Position + Vector3.new(0, sitOffset * 0.5, 0) end
+	elseif mode == "Legs" then
+		local leg = findBasePart(char, { "LeftLowerLeg", "RightLowerLeg", "Left Leg", "Right Leg", "LeftFoot", "RightFoot" })
+		if leg then return leg, leg.Position end
+		local hrp = findBasePart(char, { "HumanoidRootPart" })
+		if hrp then return hrp, hrp.Position - Vector3.new(0, 1.8, 0) end
+	end
+
+	local fallback = head or findBasePart(char, { "HumanoidRootPart" })
+	return fallback, fallback and (fallback.Position + Vector3.new(0, 0.35, 0)) or nil
+end
+
+local function isFirstPersonCamera(cam)
+	if not cam or not LocalPlayer then return false end
+	if LocalPlayer.CameraMaxZoomDistance <= 1.25 then return true end
+	local char = LocalPlayer.Character
+	local head = char and char:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then
+		return (cam.CFrame.Position - head.Position).Magnitude < 2.2
+	end
+	return false
+end
+
+local TEAM_KEYS = { "Team", "TeamId", "Squad", "Party", "PartyId", "Clan", "Gang", "Faction", "Ally", "Group" }
+
+local function getTeamValueFromInstance(inst, key)
+	if not inst then return nil end
+	local attr = inst:GetAttribute(key)
+	if attr ~= nil and attr ~= "" and attr ~= 0 and attr ~= false then return attr end
+	local obj = inst:FindFirstChild(key)
+	if obj and (obj:IsA("StringValue") or obj:IsA("IntValue") or obj:IsA("NumberValue") or obj:IsA("ObjectValue")) then
+		local v = obj.Value
+		if v ~= nil and v ~= "" and v ~= 0 then return v end
+	end
+	return nil
+end
+
 local function isSameTeam(plr)
 	if not Warz.AimTeamCheck or not LocalPlayer or plr == LocalPlayer then return false end
 	if LocalPlayer.Team and plr.Team and LocalPlayer.Team == plr.Team then return true end
+	if LocalPlayer.TeamColor and plr.TeamColor then
+		if LocalPlayer.Neutral == false and plr.Neutral == false and LocalPlayer.TeamColor == plr.TeamColor then return true end
+		if LocalPlayer.TeamColor == plr.TeamColor and tostring(LocalPlayer.TeamColor) ~= "White" and tostring(LocalPlayer.TeamColor) ~= "Medium stone grey" then return true end
+	end
+	for _, key in ipairs(TEAM_KEYS) do
+		local a = getTeamValueFromInstance(LocalPlayer, key)
+		local b = getTeamValueFromInstance(plr, key)
+		if a ~= nil and b ~= nil and tostring(a) == tostring(b) then return true end
+	end
+	if LocalPlayer.Character and plr.Character then
+		for _, key in ipairs(TEAM_KEYS) do
+			local a = getTeamValueFromInstance(LocalPlayer.Character, key)
+			local b = getTeamValueFromInstance(plr.Character, key)
+			if a ~= nil and b ~= nil and tostring(a) == tostring(b) then return true end
+		end
+	end
 	return false
+end
+
+local function isPointVisible(cam, point, char)
+	if not Warz.AimVisibleOnly then return true end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = { char }
+	if LocalPlayer and LocalPlayer.Character then table.insert(ignore, LocalPlayer.Character) end
+	params.FilterDescendantsInstances = ignore
+	local dir = point - cam.CFrame.Position
+	local hit = workspace:Raycast(cam.CFrame.Position, dir, params)
+	return hit == nil or hit:IsDescendantOf(char)
+end
+
+local function isValidLockedPart(part, cam)
+	if not part or not part.Parent then return false end
+	local char = part:IsA("Instance") and part:FindFirstAncestorOfClass("Model") or part.Parent
+	if not char then return false end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then return false end
+	local plr = Services.Players:GetPlayerFromCharacter(char)
+	if plr and isSameTeam(plr) then return false end
+	local _, worldPos = getAimPointFromCharacter(char)
+	if not worldPos then return false end
+	local pos, onScreen = cam:WorldToViewportPoint(worldPos)
+	if not onScreen or pos.Z <= 0 then return false end
+	local center = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5)
+	if (Vector2.new(pos.X, pos.Y) - center).Magnitude > (Warz.FOVRadius * 1.25) then return false end
+	return isPointVisible(cam, worldPos, char)
 end
 
 local function getClosestTargetInFOV()
 	local cam = getCamera()
 	if not cam then return nil, nil end
+	if State.LockedPart then
+		if isValidLockedPart(State.LockedPart, cam) then
+			local char = State.LockedPart:FindFirstAncestorOfClass("Model") or State.LockedPart.Parent
+			local _, lockedPos = getAimPointFromCharacter(char)
+			if lockedPos then return State.LockedPart, lockedPos end
+		else
+			State.LockedPart = nil
+		end
+	end
 	local center = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5)
 	local bestPart, bestPos, bestDist = nil, nil, Warz.FOVRadius
 	for _, plr in ipairs(Services.Players:GetPlayers()) do
 		if plr ~= LocalPlayer and not isSameTeam(plr) and plr.Character then
 			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-			local head = plr.Character:FindFirstChild("Head")
-			if hum and hum.Health > 0 and head and head:IsA("BasePart") then
-				local pos, onScreen = cam:WorldToViewportPoint(head.Position + Vector3.new(0, Warz.AimHeadOffset, 0))
-				if onScreen and pos.Z > 0 then
+			local part, worldPos = getAimPointFromCharacter(plr.Character)
+			if hum and hum.Health > 0 and part and worldPos then
+				local pos, onScreen = cam:WorldToViewportPoint(worldPos)
+				if onScreen and pos.Z > 0 and isPointVisible(cam, worldPos, plr.Character) then
 					local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
-					if d < bestDist then
-						bestDist = d
-						bestPart = head
-						bestPos = head.Position + Vector3.new(0, Warz.AimHeadOffset, 0)
-					end
+					if d < bestDist then bestDist = d; bestPart = part; bestPos = worldPos end
 				end
 			end
 		end
@@ -346,16 +713,193 @@ local function getClosestTargetInFOV()
 	return bestPart, bestPos
 end
 
-local function applyAimbot()
-	if not State.Unlocked or State.Destroyed or not Warz.AimEnabled then return end
-	if Warz.AimMode == "RMB" and not State.AimActive then return end
-	if Warz.AimMode == "Toggle" and not State.ToggleAimState then return end
+local function isAimEngaged()
+	if not Warz.AimEnabled then return false end
+	if Warz.AimMode == "Auto" then return true
+	elseif Warz.AimMode == "RMB" then return State.AimActive
+	elseif Warz.AimMode == "Toggle" then return State.ToggleAimState end
+	return false
+end
+
+local function applyAimbot(dt)
+	if not State.Unlocked or State.Destroyed or not isAimEngaged() then
+		State.LockedPart = nil; State.LastTargetPos = nil; State.LastTargetTime = nil
+		return
+	end
 	local cam = getCamera()
-	local _, targetPos = getClosestTargetInFOV()
-	if cam and targetPos then
-		cam.CFrame = CFrame.lookAt(cam.CFrame.Position, targetPos)
+	if not cam then return end
+	local targetPart, targetPos = getClosestTargetInFOV()
+	if State.LockedPart ~= targetPart then State.LastTargetPos = nil; State.LastTargetTime = nil end
+	State.LockedPart = targetPart
+	if not targetPart or not targetPos then State.LastTargetPos = nil; State.LastTargetTime = nil; return end
+
+	local now = os.clock()
+	local char = targetPart:FindFirstAncestorOfClass("Model") or targetPart.Parent
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local isAirborne = hum and (hum:GetState() == Enum.HumanoidStateType.Freefall or hum:GetState() == Enum.HumanoidStateType.Jumping)
+
+	local vel = Vector3.zero
+	if hrp and hrp:IsA("BasePart") then pcall(function() vel = hrp.AssemblyLinearVelocity end)
+	elseif targetPart:IsA("BasePart") then pcall(function() vel = targetPart.AssemblyLinearVelocity end) end
+
+	if State.LastTargetPos and State.LastTargetTime then
+		local elapsed = math.clamp(now - State.LastTargetTime, 1 / 240, 0.15)
+		local deltaVel = (targetPos - State.LastTargetPos) / elapsed
+		if deltaVel.Magnitude > vel.Magnitude then vel = vel:Lerp(deltaVel, 0.65) end
+	end
+	State.LastTargetPos = targetPos; State.LastTargetTime = now
+
+	local dist = (targetPos - cam.CFrame.Position).Magnitude
+	local distFactor = math.clamp(dist / 120, 0.65, 2.2)
+	local leadTime = Warz.AimPrediction * Warz.AimLeadMultiplier * distFactor
+	local yVelScale = isAirborne and 0.45 or 0.15
+	local leadVec = Vector3.new(
+		math.clamp(vel.X, -140, 140) * leadTime,
+		math.clamp(vel.Y * yVelScale, -35, 35) * leadTime,
+		math.clamp(vel.Z, -140, 140) * leadTime
+	)
+	local aimPos = targetPos + leadVec
+	local goalCF = CFrame.lookAt(cam.CFrame.Position, aimPos)
+	local is1P = Warz.AimFirstPersonSnap and isFirstPersonCamera(cam)
+
+	if Warz.AimSnapDirect or is1P or Warz.AimSensitivity >= 95 then
+		cam.CFrame = goalCF
+	else
+		local safeDt = math.clamp(dt or (1 / 60), 1 / 240, 0.1)
+		local sens = math.clamp(Warz.AimSensitivity / 100, 0.1, 1)
+		local alpha = math.clamp(1 - math.exp(-(260 + sens * 420) * safeDt), 0.9, 1)
+		cam.CFrame = cam.CFrame:Lerp(goalCF, alpha)
 	end
 end
+
+local function applyGodState()
+	local char = LocalPlayer and LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	if Warz.GodEnabled then
+		if not SavedMaxHealth then SavedMaxHealth = hum.MaxHealth end
+		pcall(function() hum.MaxHealth = math.huge; hum.Health = hum.MaxHealth end)
+	elseif SavedMaxHealth then
+		pcall(function() hum.MaxHealth = SavedMaxHealth; hum.Health = math.min(hum.Health, SavedMaxHealth) end)
+		SavedMaxHealth = nil
+	end
+end
+
+local function cleanupAll()
+	if State.Destroyed then return end
+	State.Destroyed = true; State.Unlocked = false
+	Warz.SpeedEnabled = false; Warz.ESPEnabled = false; Warz.HitboxEnabled = false; Warz.GodEnabled = false
+	Warz.FOVShow = false; Warz.CrosshairShow = false
+	pcall(function() Services.Run:UnbindFromRenderStep("ChopperWarzAimLock") end)
+	resetHitboxes()
+	for plr in pairs(ESPCache) do removeESP(plr) end
+	if FOVCircle then pcall(function() FOVCircle.Visible = false; FOVCircle:Remove() end); FOVCircle = nil end
+	for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
+	table.clear(connections)
+	pcall(function() gui:Destroy() end)
+end
+
+--==================================================
+-- 5) LOGIN GATE (KEY SYSTEM)
+--==================================================
+local loginWin = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(410, 340), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.14, Visible = true, ZIndex = 80,
+}, gui)
+corner(loginWin, 18); glassBorder(loginWin, 1.35, 0.35, 0.78)
+
+local lTitle = label(loginWin, "CHOPPER HUB • WARZ", 18, Theme.Text, Enum.Font.GothamBlack, UDim2.fromOffset(22, 20), UDim2.fromOffset(260, 22)); lTitle.ZIndex = 82
+local lSub = label(loginWin, "Device Key Lock • Clean Glass UI", 11, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(22, 43), UDim2.fromOffset(280, 16)); lSub.ZIndex = 82
+
+local lClose = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, 20), Size = UDim2.fromOffset(30, 30), BackgroundColor3 = Theme.Card, BackgroundTransparency = 0.4, ZIndex = 83 }, loginWin); corner(lClose, 9)
+local lCloseLbl = label(lClose, "X", 12, Theme.Text, Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); lCloseLbl.ZIndex = 84
+lClose.Activated:Connect(cleanupAll)
+
+local keyBoxWrap = new("Frame", { Position = UDim2.fromOffset(22, 82), Size = UDim2.new(1, -44, 0, 50), BackgroundColor3 = Theme.Card, BackgroundTransparency = 0.35, ZIndex = 82 }, loginWin); corner(keyBoxWrap, 12)
+local keyStroke = glassBorder(keyBoxWrap, 1.1, 0.5, 0.85)
+local maskDisplay = label(keyBoxWrap, "Enter key...", 14, Theme.Muted, Enum.Font.GothamBold, UDim2.fromOffset(16, 0), UDim2.new(1, -86, 1, 0)); maskDisplay.ZIndex = 83
+local keyInput = new("TextBox", {
+	BackgroundTransparency = 1, Text = "", TextTransparency = 1,
+	Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -86, 1, 0),
+	Font = Enum.Font.GothamBold, TextSize = 14, ClearTextOnFocus = false, ZIndex = 84,
+}, keyBoxWrap)
+
+local eyeBtn = new("TextButton", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(58, 32), BackgroundColor3 = Theme.Field, ZIndex = 85 }, loginWin); corner(eyeBtn, 8)
+local eyeLbl = label(eyeBtn, "SHOW", 11, Theme.Text, Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); eyeLbl.ZIndex = 86
+
+local function refreshKeyMask()
+	local txt = keyInput.Text
+	if txt == "" then
+		maskDisplay.Text = "Enter key..."
+		maskDisplay.TextColor3 = Theme.Muted
+	elseif State.RevealKey then
+		maskDisplay.Text = txt
+		maskDisplay.TextColor3 = Theme.Text
+	else
+		maskDisplay.Text = string.rep("*", #txt)
+		maskDisplay.TextColor3 = Theme.Text
+	end
+end
+keyInput:GetPropertyChangedSignal("Text"):Connect(refreshKeyMask)
+eyeBtn.Activated:Connect(function() State.RevealKey = not State.RevealKey; eyeLbl.Text = State.RevealKey and "HIDE" or "SHOW"; refreshKeyMask() end)
+
+local lStatus = label(loginWin, "รอตรวจสอบคีย์จาก GitHub...", 12, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(22, 142), UDim2.new(1, -44, 0, 22)); lStatus.ZIndex = 82
+
+local lBtn = new("TextButton", { Position = UDim2.fromOffset(22, 176), Size = UDim2.new(1, -44, 0, 48), BackgroundColor3 = Color3.fromRGB(88, 101, 242), ZIndex = 83 }, loginWin); corner(lBtn, 12)
+local lBtnLbl = label(lBtn, "UNLOCK / ปลดล็อก", 14, Color3.new(1, 1, 1), Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); lBtnLbl.ZIndex = 84
+
+local discBtn = new("TextButton", { Position = UDim2.fromOffset(22, 236), Size = UDim2.new(1, -44, 0, 40), BackgroundColor3 = Theme.Card, ZIndex = 83 }, loginWin); corner(discBtn, 10)
+local discLbl = label(discBtn, "คัดลอกลิงก์ Discord", 12, Theme.SubText, Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); discLbl.ZIndex = 84
+discBtn.Activated:Connect(function()
+	if setclipboard then pcall(setclipboard, KeyConfig.DiscordInvite) end
+	Notify("Discord", "คัดลอกลิงก์แล้ว")
+end)
+
+local function openHubUI()
+	State.Unlocked = true; State.IsOpen = true
+	loginWin.Visible = false; TopPill.Visible = true
+	local mainWin = new("Frame", {
+		Name = "HubMainFrame", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(340, 240), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.14, ZIndex = 50,
+	}, gui)
+	corner(mainWin, 16); glassBorder(mainWin, 1.2, 0.4, 0.8)
+	label(mainWin, "NEXTYOU HUB • WARZ", 15, Theme.Text, Enum.Font.GothamBlack, UDim2.fromOffset(18, 16), UDim2.fromOffset(280, 22)).ZIndex = 52
+
+	local function makeToggle(y, text, getVal, setVal)
+		local b = new("TextButton", { Position = UDim2.fromOffset(18, y), Size = UDim2.new(1, -36, 0, 38), BackgroundColor3 = Theme.Card, ZIndex = 52 }, mainWin)
+		corner(b, 10)
+		local l = label(b, text .. ": " .. (getVal() and "ON" or "OFF"), 12, Theme.Text, Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); l.ZIndex = 53
+		b.Activated:Connect(function()
+			setVal(not getVal())
+			l.Text = text .. ": " .. (getVal() and "ON" or "OFF")
+		end)
+	end
+	makeToggle(52, "Aimbot", function() return Warz.AimEnabled end, function(v) Warz.AimEnabled = v end)
+	makeToggle(98, "FOV Circle", function() return Warz.FOVShow end, function(v) Warz.FOVShow = v; FOVGuiFrame.Visible = v end)
+	makeToggle(144, "Hitbox Expander", function() return Warz.HitboxEnabled end, function(v) Warz.HitboxEnabled = v; if not v then resetHitboxes() end end)
+	label(mainWin, "กด Insert เปิด/ปิดเมนู", 11, Theme.Muted, Enum.Font.Gotham, UDim2.fromOffset(18, 198), UDim2.new(1, -36, 0, 20)).ZIndex = 52
+end
+
+local verifying = false
+lBtn.Activated:Connect(function()
+	if verifying then return end
+	verifying = true; lBtnLbl.Text = "CHECKING..."; lStatus.Text = "กำลังดึง keys.json จาก GitHub..."
+	task.spawn(function()
+		local ok, msg, expire = verifyKey(keyInput.Text)
+		if ok then
+			State.ExpireTime = expire
+			saveDeviceKey(keyInput.Text, expire)
+			lStatus.Text = "✅ " .. msg
+			task.wait(0.45)
+			openHubUI()
+		else
+			lStatus.Text = "❌ " .. msg
+			lBtnLbl.Text = "UNLOCK / ปลดล็อก"
+			verifying = false
+		end
+	end)
+end)
 
 connect(Services.UIS.InputBegan, function(input, gp)
 	if gp then return end
@@ -366,112 +910,29 @@ connect(Services.UIS.InputBegan, function(input, gp)
 		if hub then hub.Visible = State.IsOpen end
 	end
 end)
-
 connect(Services.UIS.InputEnded, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then State.AimActive = false end
 end)
 
-connect(Services.Run.RenderStepped, function()
-	applyAimbot()
+connect(Services.Run.RenderStepped, function(dt)
+	applyAimbot(dt)
+	if Warz.HitboxEnabled then applyHitboxes() end
+	applyGodState()
 	if State.Unlocked then
-		PillText.Text = string.format("NEXTYOU WARZ • AIM:%s • %s",
-			Warz.AimEnabled and "ON" or "OFF",
-			formatTimeRemaining(State.ExpireTime, true)
-		)
+		local fps = math.floor(1 / math.max(dt, 1 / 240))
+		local ping = 0
+		pcall(function() ping = math.floor(Services.Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
+		PillText.Text = string.format("WARZ HUB  •  %d FPS  •  %d MS  •  %s", fps, ping, formatTimeRemaining(State.ExpireTime, true))
 	end
 end)
 
---==================================================
--- 4) LOGIN GATE (KEY SYSTEM)
---==================================================
-local loginWin = new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(410, 260), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.14, Visible = true, ZIndex = 80,
-}, gui)
-corner(loginWin, 18); stroke(loginWin, Theme.StrokeDim, 1.2, 0.25)
-
-label(loginWin, "NEXTYOU HUB • WARZ", 18, Theme.Text, Enum.Font.GothamBlack, UDim2.fromOffset(22, 20), UDim2.fromOffset(300, 24)).ZIndex = 82
-label(loginWin, "GitHub keys.json + Device Key Lock", 11, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(22, 45), UDim2.fromOffset(350, 16)).ZIndex = 82
-
-local keyInput = new("TextBox", {
-	Position = UDim2.fromOffset(22, 82), Size = UDim2.new(1, -44, 0, 46),
-	BackgroundColor3 = Theme.Card, Text = "", PlaceholderText = "วางคีย์ เช่น KEY-0M3F-GAAM",
-	TextColor3 = Theme.Text, PlaceholderColor3 = Theme.Muted, Font = Enum.Font.GothamBold, TextSize = 14,
-	ClearTextOnFocus = false, ZIndex = 82,
-}, loginWin)
-corner(keyInput, 10)
-
-local statusLbl = label(loginWin, "พร้อมตรวจสอบคีย์...", 12, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(22, 136), UDim2.new(1, -44, 0, 22))
-statusLbl.ZIndex = 82
-
-local submitBtn = new("TextButton", {
-	Position = UDim2.fromOffset(22, 174), Size = UDim2.new(1, -44, 0, 46),
-	BackgroundColor3 = Color3.fromRGB(88, 101, 242), ZIndex = 82,
-}, loginWin)
-corner(submitBtn, 10)
-local submitLbl = label(submitBtn, "ยืนยันคีย์ / UNLOCK", 14, Color3.new(1, 1, 1), Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
-submitLbl.ZIndex = 83
-
-local function openHubUI()
-	State.Unlocked = true
-	State.IsOpen = true
-	loginWin.Visible = false
-	TopPill.Visible = true
-
-	local hub = new("Frame", {
-		Name = "HubMainFrame",
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(300, 190), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.14, ZIndex = 50,
-	}, gui)
-	corner(hub, 14); stroke(hub, Theme.StrokeDim, 1.2, 0.25)
-	label(hub, "NEXTYOU WARZ MENU", 15, Theme.Text, Enum.Font.GothamBlack, UDim2.fromOffset(16, 14), UDim2.fromOffset(250, 22)).ZIndex = 52
-
-	local aimBtn = new("TextButton", {
-		Position = UDim2.fromOffset(16, 52), Size = UDim2.new(1, -32, 0, 42),
-		BackgroundColor3 = Theme.Card, ZIndex = 52,
-	}, hub)
-	corner(aimBtn, 10)
-	local aimLbl = label(aimBtn, "Aimbot: OFF", 13, Theme.Text, Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
-	aimLbl.ZIndex = 53
-	aimBtn.Activated:Connect(function()
-		Warz.AimEnabled = not Warz.AimEnabled
-		aimLbl.Text = "Aimbot: " .. (Warz.AimEnabled and "ON" or "OFF")
-	end)
-
-	label(hub, "กด Insert เพื่อซ่อน/เปิดเมนู", 11, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(16, 112), UDim2.new(1, -32, 0, 20)).ZIndex = 52
-end
-
-local busy = false
-submitBtn.Activated:Connect(function()
-	if busy then return end
-	busy = true
-	submitLbl.Text = "กำลังตรวจ..."
-	statusLbl.Text = "กำลังดึง keys.json จาก GitHub..."
-
-	task.spawn(function()
-		local ok, msg, expire = verifyKey(keyInput.Text)
-		if ok then
-			State.ExpireTime = expire
-			saveDeviceKey(keyInput.Text, expire)
-			statusLbl.Text = "✅ " .. msg
-			task.wait(0.5)
-			openHubUI()
-		else
-			statusLbl.Text = "❌ " .. msg
-			submitLbl.Text = "ยืนยันคีย์ / UNLOCK"
-			busy = false
-		end
-	end)
-end)
-
--- Auto-unlock ถ้าเครื่องนี้เคยยืนยันคีย์ที่ยังไม่หมดอายุ
 task.spawn(function()
 	local savedKey, expire = loadSavedDeviceKey()
 	if savedKey and expire then
-		keyInput.Text = savedKey
+		keyInput.Text = savedKey; refreshKeyMask()
 		State.ExpireTime = expire
-		statusLbl.Text = "✅ จำคีย์เครื่องนี้แล้ว"
-		task.wait(0.4)
+		lStatus.Text = "✅ จำคีย์เครื่องนี้แล้ว"
+		task.wait(0.35)
 		openHubUI()
 	end
 end)
