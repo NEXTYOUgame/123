@@ -25,7 +25,7 @@ for _, oldName in ipairs({ "ChopperMenu", "ChopperHub", "ChopperHubUI", "Chopper
 end
 
 --==================================================
--- 1) KEY SYSTEM + GITHUB keys.json + DEVICE MEMORY
+-- 1) KEY SYSTEM + DEVICE MEMORY (จำเครื่อง)
 --==================================================
 local KeyConfig = {
 	Enabled = true,
@@ -56,15 +56,6 @@ end
 
 local function nowEpoch()
 	return os.time()
-end
-
-local function normalizeExpireEpoch(expireVal)
-	local n = tonumber(expireVal)
-	if not n then return nil end
-	if n > 1e12 then
-		return math.floor(n / 1000)
-	end
-	return math.floor(n)
 end
 
 local function formatTimeRemaining(expireEpoch, compact)
@@ -121,28 +112,21 @@ local function verifyKey(rawKey)
 	if not KeyConfig.Enabled then
 		return true, "ข้ามระบบคีย์แล้ว", math.huge
 	end
-	local key = string.upper(string.gsub(tostring(rawKey or ""), "%s+", ""))
-	if key == "" then
-		return false, "กรุณากรอกคีย์", 0
-	end
-
+	local key = string.gsub(tostring(rawKey or ""), "%s+", "")
 	local remote = fetchRemoteKeys()
 	if remote then
-		local entry = remote[key]
-		if type(entry) == "table" then
-			local expEpoch = normalizeExpireEpoch(entry.expireAt)
-			if not expEpoch then
-				return false, "ข้อมูลวันหมดอายุไม่ถูกต้อง", 0
+		local entry = remote[string.upper(key)] or remote[key]
+		if type(entry) == "table" and tonumber(entry.expireAt) then
+			local exp = tonumber(entry.expireAt)
+			if exp > 1e12 then exp = math.floor(exp / 1000) end
+			if nowEpoch() > exp then
+				return false, "คีย์นี้หมดอายุแล้ว", exp
 			end
-			if nowEpoch() > expEpoch then
-				return false, "คีย์นี้หมดอายุแล้ว", expEpoch
-			end
-			return true, "ปลดล็อกสำเร็จ (GitHub)", expEpoch
+			return true, "ปลดล็อกสำเร็จ", exp
 		end
 		return false, "คีย์ไม่ถูกต้อง", 0
 	end
-
-	local info = KeyConfig.Keys[key] or KeyConfig.Keys[tostring(rawKey or "")]
+	local info = KeyConfig.Keys[key]
 	if not info then
 		return false, "คีย์ไม่ถูกต้อง", 0
 	end
@@ -161,9 +145,9 @@ local function verifyKey(rawKey)
 end
 
 local function saveDeviceKey(rawKey, expire)
-	local clean = sanitizeJsonStr(string.upper(string.gsub(tostring(rawKey or ""), "%s+", "")))
+	local clean = sanitizeJsonStr(string.gsub(tostring(rawKey or ""), "%s+", ""))
 	local dev = sanitizeJsonStr(getDeviceId())
-	local expNum = (expire == math.huge) and 9999999999 or (tonumber(expire) or 0)
+	local expNum = tonumber(expire) or 0
 	local payload = string.format('{"device":"%s","key":"%s","expire":%d}', dev, clean, expNum)
 	if writefile then
 		pcall(writefile, KeyConfig.SaveFile, payload)
@@ -196,9 +180,6 @@ local function loadSavedDeviceKey()
 		data = getgenv().ChopperWarzSavedKey
 	end
 	if not data or data.device ~= devId then
-		return nil
-	end
-	if data.expire and nowEpoch() > data.expire then
 		return nil
 	end
 	local ok, _, expire = verifyKey(data.key)
@@ -247,16 +228,16 @@ local Warz = {
 	AimMode = isTouchDevice and "Auto" or "RMB",
 	AimBalance = 100,
 	AimSensitivity = 100,
-	AimPrediction = 0.11,
-	AimLeadMultiplier = 1.35,
-	AimHeadOffset = 0.42,
+	AimPrediction = 0.11, -- เวลาเผื่อวิ่งพื้นฐาน (วินาที)
+	AimLeadMultiplier = 1.35, -- ตัวคูณเผื่อตามระยะห่าง
+	AimHeadOffset = 0.42, -- ยกจุดล็อคจากกึ่งกลางหัวขึ้นเล็กน้อยไม่ให้ค้างคอ
 	AimTargetPart = "Head",
 	AimHoldKey = Enum.UserInputType.MouseButton2,
 	AimVisibleOnly = false,
 	AimTeamCheck = true,
 	AimBoneTracking = true,
 	AimFirstPersonSnap = true,
-	AimSnapDirect = true,
+	AimSnapDirect = true, -- หันกล้องตรงไม่หน่วงเมื่อเปิดล็อค
 
 	ESPEnabled = false,
 	ESPShowName = true,
@@ -453,7 +434,9 @@ local SavedMaxHealth = nil
 
 local function getCamera()
 	local cam = workspace.CurrentCamera
-	if cam then Camera = cam end
+	if cam then
+		Camera = cam
+	end
 	return Camera
 end
 
@@ -508,6 +491,7 @@ end
 
 local function ensureESP(plr)
 	if ESPCache[plr] then return ESPCache[plr] end
+
 	local drawData = nil
 	if HasDrawing then
 		pcall(function()
@@ -519,6 +503,7 @@ local function ensureESP(plr)
 			drawData = { Box = b, Line = l, Name = n, HPBg = hpBg, HPBar = hpBar }
 		end)
 	end
+
 	local root = new("Frame", { Name = "ESP_" .. plr.Name, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 4 }, OverlayLayer)
 	local box = new("Frame", { BackgroundTransparency = 1, Visible = false, ZIndex = 4 }, root)
 	stroke(box, Warz.ESPColor, 1.5, 0)
@@ -526,7 +511,11 @@ local function ensureESP(plr)
 	local hpBg = new("Frame", { BackgroundColor3 = Color3.fromRGB(10, 10, 14), Visible = false, ZIndex = 4 }, root)
 	local hpBar = new("Frame", { BackgroundColor3 = Color3.fromRGB(52, 211, 153), Size = UDim2.fromScale(1, 1), ZIndex = 5 }, hpBg)
 	local line = new("Frame", { BackgroundColor3 = Warz.ESPColor, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(1, 1), Visible = false, ZIndex = 3 }, root)
-	local data = { Drawing = drawData, Gui = { Root = root, Box = box, Name = nameLbl, HPBg = hpBg, HPBar = hpBar, Line = line } }
+
+	local data = {
+		Drawing = drawData,
+		Gui = { Root = root, Box = box, Name = nameLbl, HPBg = hpBg, HPBar = hpBar, Line = line },
+	}
 	ESPCache[plr] = data
 	return data
 end
@@ -550,7 +539,9 @@ local function applyHitboxes()
 		if plr ~= LocalPlayer and plr.Character then
 			local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
 			if hrp and hrp:IsA("BasePart") then
-				if not SavedHitbox[hrp] then SavedHitbox[hrp] = hrp.Size end
+				if not SavedHitbox[hrp] then
+					SavedHitbox[hrp] = hrp.Size
+				end
 				local base = SavedHitbox[hrp]
 				pcall(function()
 					hrp.Size = base * Vector3.new(scale, scale, scale)
@@ -565,7 +556,9 @@ end
 local function findBasePart(char, names)
 	for _, n in ipairs(names) do
 		local inst = char:FindFirstChild(n)
-		if inst and inst:IsA("BasePart") then return inst end
+		if inst and inst:IsA("BasePart") then
+			return inst
+		end
 	end
 	return nil
 end
@@ -582,16 +575,22 @@ local function getAimPointFromCharacter(char)
 			local pos = head.Position
 			if Warz.AimBoneTracking then
 				local att = head:FindFirstChild("FaceCenterAttachment") or head:FindFirstChild("HatAttachment")
-				if att and att:IsA("Attachment") then pos = att.WorldPosition end
+				if att and att:IsA("Attachment") then
+					pos = att.WorldPosition
+				end
 			end
 			local lift = math.clamp(head.Size.Y * 0.35 + Warz.AimHeadOffset, 0.25, 0.95)
 			return head, pos + Vector3.new(0, lift + sitOffset, 0)
 		end
 		local hrp = findBasePart(char, { "HumanoidRootPart", "UpperTorso", "Torso" })
-		if hrp then return hrp, hrp.Position + Vector3.new(0, 2.35 + sitOffset, 0) end
+		if hrp then
+			return hrp, hrp.Position + Vector3.new(0, 2.35 + sitOffset, 0)
+		end
 	elseif mode == "Neck" then
 		local torso = findBasePart(char, { "UpperTorso", "Torso", "HumanoidRootPart" })
-		if head and torso then return head, head.Position:Lerp(torso.Position, 0.35) + Vector3.new(0, sitOffset * 0.5, 0) end
+		if head and torso then
+			return head, head.Position:Lerp(torso.Position, 0.35) + Vector3.new(0, sitOffset * 0.5, 0)
+		end
 		if head then return head, head.Position - Vector3.new(0, 0.45, 0) end
 	elseif mode == "Body" then
 		local torso = findBasePart(char, { "UpperTorso", "Torso", "HumanoidRootPart" })
@@ -623,34 +622,55 @@ local TEAM_KEYS = { "Team", "TeamId", "Squad", "Party", "PartyId", "Clan", "Gang
 local function getTeamValueFromInstance(inst, key)
 	if not inst then return nil end
 	local attr = inst:GetAttribute(key)
-	if attr ~= nil and attr ~= "" and attr ~= 0 and attr ~= false then return attr end
+	if attr ~= nil and attr ~= "" and attr ~= 0 and attr ~= false then
+		return attr
+	end
 	local obj = inst:FindFirstChild(key)
 	if obj and (obj:IsA("StringValue") or obj:IsA("IntValue") or obj:IsA("NumberValue") or obj:IsA("ObjectValue")) then
 		local v = obj.Value
-		if v ~= nil and v ~= "" and v ~= 0 then return v end
+		if v ~= nil and v ~= "" and v ~= 0 then
+			return v
+		end
 	end
 	return nil
 end
 
 local function isSameTeam(plr)
 	if not Warz.AimTeamCheck or not LocalPlayer or plr == LocalPlayer then return false end
-	if LocalPlayer.Team and plr.Team and LocalPlayer.Team == plr.Team then return true end
-	if LocalPlayer.TeamColor and plr.TeamColor then
-		if LocalPlayer.Neutral == false and plr.Neutral == false and LocalPlayer.TeamColor == plr.TeamColor then return true end
-		if LocalPlayer.TeamColor == plr.TeamColor and tostring(LocalPlayer.TeamColor) ~= "White" and tostring(LocalPlayer.TeamColor) ~= "Medium stone grey" then return true end
+
+	if LocalPlayer.Team and plr.Team then
+		if LocalPlayer.Team == plr.Team then
+			return true
+		end
 	end
+
+	if LocalPlayer.TeamColor and plr.TeamColor then
+		if LocalPlayer.Neutral == false and plr.Neutral == false and LocalPlayer.TeamColor == plr.TeamColor then
+			return true
+		end
+		if LocalPlayer.TeamColor == plr.TeamColor and tostring(LocalPlayer.TeamColor) ~= "White" and tostring(LocalPlayer.TeamColor) ~= "Medium stone grey" then
+			return true
+		end
+	end
+
 	for _, key in ipairs(TEAM_KEYS) do
 		local a = getTeamValueFromInstance(LocalPlayer, key)
 		local b = getTeamValueFromInstance(plr, key)
-		if a ~= nil and b ~= nil and tostring(a) == tostring(b) then return true end
+		if a ~= nil and b ~= nil and tostring(a) == tostring(b) then
+			return true
+		end
 	end
+
 	if LocalPlayer.Character and plr.Character then
 		for _, key in ipairs(TEAM_KEYS) do
 			local a = getTeamValueFromInstance(LocalPlayer.Character, key)
 			local b = getTeamValueFromInstance(plr.Character, key)
-			if a ~= nil and b ~= nil and tostring(a) == tostring(b) then return true end
+			if a ~= nil and b ~= nil and tostring(a) == tostring(b) then
+				return true
+			end
 		end
 	end
+
 	return false
 end
 
@@ -659,7 +679,9 @@ local function isPointVisible(cam, point, char)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore = { char }
-	if LocalPlayer and LocalPlayer.Character then table.insert(ignore, LocalPlayer.Character) end
+	if LocalPlayer and LocalPlayer.Character then
+		table.insert(ignore, LocalPlayer.Character)
+	end
 	params.FilterDescendantsInstances = ignore
 	local dir = point - cam.CFrame.Position
 	local hit = workspace:Raycast(cam.CFrame.Position, dir, params)
@@ -679,24 +701,31 @@ local function isValidLockedPart(part, cam)
 	local pos, onScreen = cam:WorldToViewportPoint(worldPos)
 	if not onScreen or pos.Z <= 0 then return false end
 	local center = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5)
-	if (Vector2.new(pos.X, pos.Y) - center).Magnitude > (Warz.FOVRadius * 1.25) then return false end
+	if (Vector2.new(pos.X, pos.Y) - center).Magnitude > (Warz.FOVRadius * 1.25) then
+		return false
+	end
 	return isPointVisible(cam, worldPos, char)
 end
 
 local function getClosestTargetInFOV()
 	local cam = getCamera()
 	if not cam then return nil, nil end
+
 	if State.LockedPart then
 		if isValidLockedPart(State.LockedPart, cam) then
 			local char = State.LockedPart:FindFirstAncestorOfClass("Model") or State.LockedPart.Parent
 			local _, lockedPos = getAimPointFromCharacter(char)
-			if lockedPos then return State.LockedPart, lockedPos end
+			if lockedPos then
+				return State.LockedPart, lockedPos
+			end
 		else
 			State.LockedPart = nil
 		end
 	end
+
 	local center = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5)
 	local bestPart, bestPos, bestDist = nil, nil, Warz.FOVRadius
+
 	for _, plr in ipairs(Services.Players:GetPlayers()) do
 		if plr ~= LocalPlayer and not isSameTeam(plr) and plr.Character then
 			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
@@ -705,7 +734,11 @@ local function getClosestTargetInFOV()
 				local pos, onScreen = cam:WorldToViewportPoint(worldPos)
 				if onScreen and pos.Z > 0 and isPointVisible(cam, worldPos, plr.Character) then
 					local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
-					if d < bestDist then bestDist = d; bestPart = part; bestPos = worldPos end
+					if d < bestDist then
+						bestDist = d
+						bestPart = part
+						bestPos = worldPos
+					end
 				end
 			end
 		end
@@ -715,23 +748,36 @@ end
 
 local function isAimEngaged()
 	if not Warz.AimEnabled then return false end
-	if Warz.AimMode == "Auto" then return true
-	elseif Warz.AimMode == "RMB" then return State.AimActive
-	elseif Warz.AimMode == "Toggle" then return State.ToggleAimState end
+	if Warz.AimMode == "Auto" then
+		return true
+	elseif Warz.AimMode == "RMB" then
+		return State.AimActive
+	elseif Warz.AimMode == "Toggle" then
+		return State.ToggleAimState
+	end
 	return false
 end
 
 local function applyAimbot(dt)
 	if not State.Unlocked or State.Destroyed or not isAimEngaged() then
-		State.LockedPart = nil; State.LastTargetPos = nil; State.LastTargetTime = nil
+		State.LockedPart = nil
+		State.LastTargetPos = nil
+		State.LastTargetTime = nil
 		return
 	end
 	local cam = getCamera()
 	if not cam then return end
 	local targetPart, targetPos = getClosestTargetInFOV()
-	if State.LockedPart ~= targetPart then State.LastTargetPos = nil; State.LastTargetTime = nil end
+	if State.LockedPart ~= targetPart then
+		State.LastTargetPos = nil
+		State.LastTargetTime = nil
+	end
 	State.LockedPart = targetPart
-	if not targetPart or not targetPos then State.LastTargetPos = nil; State.LastTargetTime = nil; return end
+	if not targetPart or not targetPos then
+		State.LastTargetPos = nil
+		State.LastTargetTime = nil
+		return
+	end
 
 	local now = os.clock()
 	local char = targetPart:FindFirstAncestorOfClass("Model") or targetPart.Parent
@@ -740,15 +786,21 @@ local function applyAimbot(dt)
 	local isAirborne = hum and (hum:GetState() == Enum.HumanoidStateType.Freefall or hum:GetState() == Enum.HumanoidStateType.Jumping)
 
 	local vel = Vector3.zero
-	if hrp and hrp:IsA("BasePart") then pcall(function() vel = hrp.AssemblyLinearVelocity end)
-	elseif targetPart:IsA("BasePart") then pcall(function() vel = targetPart.AssemblyLinearVelocity end) end
+	if hrp and hrp:IsA("BasePart") then
+		pcall(function() vel = hrp.AssemblyLinearVelocity end)
+	elseif targetPart:IsA("BasePart") then
+		pcall(function() vel = targetPart.AssemblyLinearVelocity end)
+	end
 
 	if State.LastTargetPos and State.LastTargetTime then
 		local elapsed = math.clamp(now - State.LastTargetTime, 1 / 240, 0.15)
 		local deltaVel = (targetPos - State.LastTargetPos) / elapsed
-		if deltaVel.Magnitude > vel.Magnitude then vel = vel:Lerp(deltaVel, 0.65) end
+		if deltaVel.Magnitude > vel.Magnitude then
+			vel = vel:Lerp(deltaVel, 0.65)
+		end
 	end
-	State.LastTargetPos = targetPos; State.LastTargetTime = now
+	State.LastTargetPos = targetPos
+	State.LastTargetTime = now
 
 	local dist = (targetPos - cam.CFrame.Position).Magnitude
 	local distFactor = math.clamp(dist / 120, 0.65, 2.2)
@@ -760,7 +812,9 @@ local function applyAimbot(dt)
 		math.clamp(vel.Z, -140, 140) * leadTime
 	)
 	local aimPos = targetPos + leadVec
-	local goalCF = CFrame.lookAt(cam.CFrame.Position, aimPos)
+
+	local camPos = cam.CFrame.Position
+	local goalCF = CFrame.lookAt(camPos, aimPos)
 	local is1P = Warz.AimFirstPersonSnap and isFirstPersonCamera(cam)
 
 	if Warz.AimSnapDirect or is1P or Warz.AimSensitivity >= 95 then
@@ -779,22 +833,39 @@ local function applyGodState()
 	if not hum then return end
 	if Warz.GodEnabled then
 		if not SavedMaxHealth then SavedMaxHealth = hum.MaxHealth end
-		pcall(function() hum.MaxHealth = math.huge; hum.Health = hum.MaxHealth end)
+		pcall(function()
+			hum.MaxHealth = math.huge
+			hum.Health = hum.MaxHealth
+		end)
 	elseif SavedMaxHealth then
-		pcall(function() hum.MaxHealth = SavedMaxHealth; hum.Health = math.min(hum.Health, SavedMaxHealth) end)
+		pcall(function()
+			hum.MaxHealth = SavedMaxHealth
+			hum.Health = math.min(hum.Health, SavedMaxHealth)
+		end)
 		SavedMaxHealth = nil
 	end
 end
 
 local function cleanupAll()
 	if State.Destroyed then return end
-	State.Destroyed = true; State.Unlocked = false
-	Warz.SpeedEnabled = false; Warz.ESPEnabled = false; Warz.HitboxEnabled = false; Warz.GodEnabled = false
-	Warz.FOVShow = false; Warz.CrosshairShow = false
+	State.Destroyed = true
+	State.Unlocked = false
+	Warz.SpeedEnabled = false
+	Warz.ESPEnabled = false
+	Warz.HitboxEnabled = false
+	Warz.GodEnabled = false
+	Warz.FOVShow = false
+	Warz.CrosshairShow = false
 	pcall(function() Services.Run:UnbindFromRenderStep("ChopperWarzAimLock") end)
 	resetHitboxes()
 	for plr in pairs(ESPCache) do removeESP(plr) end
-	if FOVCircle then pcall(function() FOVCircle.Visible = false; FOVCircle:Remove() end); FOVCircle = nil end
+	if FOVCircle then
+		pcall(function()
+			FOVCircle.Visible = false
+			FOVCircle:Remove()
+		end)
+		FOVCircle = nil
+	end
 	for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
 	table.clear(connections)
 	pcall(function() gui:Destroy() end)
@@ -825,114 +896,48 @@ local keyInput = new("TextBox", {
 	Font = Enum.Font.GothamBold, TextSize = 14, ClearTextOnFocus = false, ZIndex = 84,
 }, keyBoxWrap)
 
-local eyeBtn = new("TextButton", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(58, 32), BackgroundColor3 = Theme.Field, ZIndex = 85 }, loginWin); corner(eyeBtn, 8)
-local eyeLbl = label(eyeBtn, "SHOW", 11, Theme.Text, Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); eyeLbl.ZIndex = 86
+local lStatus = label(loginWin, "รอตรวจสอบคีย์...", 12, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(22, 144), UDim2.new(1, -44, 0, 20)); lStatus.ZIndex = 82
+local lBtn = new("TextButton", { Position = UDim2.fromOffset(22, 174), Size = UDim2.new(1, -44, 0, 46), BackgroundColor3 = Color3.fromRGB(88, 101, 242), ZIndex = 83 }, loginWin); corner(lBtn, 12)
+local lBtnLbl = label(lBtn, "ปลดล็อก / UNLOCK", 14, Color3.new(1, 1, 1), Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); lBtnLbl.ZIndex = 84
 
-local function refreshKeyMask()
-	local txt = keyInput.Text
-	if txt == "" then
+local function updateMask()
+	local t = keyInput.Text
+	if t == "" then
 		maskDisplay.Text = "Enter key..."
 		maskDisplay.TextColor3 = Theme.Muted
-	elseif State.RevealKey then
-		maskDisplay.Text = txt
-		maskDisplay.TextColor3 = Theme.Text
 	else
-		maskDisplay.Text = string.rep("*", #txt)
+		maskDisplay.Text = State.RevealKey and t or string.rep("*", #t)
 		maskDisplay.TextColor3 = Theme.Text
 	end
 end
-keyInput:GetPropertyChangedSignal("Text"):Connect(refreshKeyMask)
-eyeBtn.Activated:Connect(function() State.RevealKey = not State.RevealKey; eyeLbl.Text = State.RevealKey and "HIDE" or "SHOW"; refreshKeyMask() end)
+keyInput:GetPropertyChangedSignal("Text"):Connect(updateMask)
 
-local lStatus = label(loginWin, "รอตรวจสอบคีย์จาก GitHub...", 12, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(22, 142), UDim2.new(1, -44, 0, 22)); lStatus.ZIndex = 82
-
-local lBtn = new("TextButton", { Position = UDim2.fromOffset(22, 176), Size = UDim2.new(1, -44, 0, 48), BackgroundColor3 = Color3.fromRGB(88, 101, 242), ZIndex = 83 }, loginWin); corner(lBtn, 12)
-local lBtnLbl = label(lBtn, "UNLOCK / ปลดล็อก", 14, Color3.new(1, 1, 1), Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); lBtnLbl.ZIndex = 84
-
-local discBtn = new("TextButton", { Position = UDim2.fromOffset(22, 236), Size = UDim2.new(1, -44, 0, 40), BackgroundColor3 = Theme.Card, ZIndex = 83 }, loginWin); corner(discBtn, 10)
-local discLbl = label(discBtn, "คัดลอกลิงก์ Discord", 12, Theme.SubText, Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); discLbl.ZIndex = 84
-discBtn.Activated:Connect(function()
-	if setclipboard then pcall(setclipboard, KeyConfig.DiscordInvite) end
-	Notify("Discord", "คัดลอกลิงก์แล้ว")
-end)
-
-local function openHubUI()
-	State.Unlocked = true; State.IsOpen = true
-	loginWin.Visible = false; TopPill.Visible = true
-	local mainWin = new("Frame", {
-		Name = "HubMainFrame", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(340, 240), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.14, ZIndex = 50,
-	}, gui)
-	corner(mainWin, 16); glassBorder(mainWin, 1.2, 0.4, 0.8)
-	label(mainWin, "NEXTYOU HUB • WARZ", 15, Theme.Text, Enum.Font.GothamBlack, UDim2.fromOffset(18, 16), UDim2.fromOffset(280, 22)).ZIndex = 52
-
-	local function makeToggle(y, text, getVal, setVal)
-		local b = new("TextButton", { Position = UDim2.fromOffset(18, y), Size = UDim2.new(1, -36, 0, 38), BackgroundColor3 = Theme.Card, ZIndex = 52 }, mainWin)
-		corner(b, 10)
-		local l = label(b, text .. ": " .. (getVal() and "ON" or "OFF"), 12, Theme.Text, Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center); l.ZIndex = 53
-		b.Activated:Connect(function()
-			setVal(not getVal())
-			l.Text = text .. ": " .. (getVal() and "ON" or "OFF")
-		end)
-	end
-	makeToggle(52, "Aimbot", function() return Warz.AimEnabled end, function(v) Warz.AimEnabled = v end)
-	makeToggle(98, "FOV Circle", function() return Warz.FOVShow end, function(v) Warz.FOVShow = v; FOVGuiFrame.Visible = v end)
-	makeToggle(144, "Hitbox Expander", function() return Warz.HitboxEnabled end, function(v) Warz.HitboxEnabled = v; if not v then resetHitboxes() end end)
-	label(mainWin, "กด Insert เปิด/ปิดเมนู", 11, Theme.Muted, Enum.Font.Gotham, UDim2.fromOffset(18, 198), UDim2.new(1, -36, 0, 20)).ZIndex = 52
-end
-
-local verifying = false
 lBtn.Activated:Connect(function()
-	if verifying then return end
-	verifying = true; lBtnLbl.Text = "CHECKING..."; lStatus.Text = "กำลังดึง keys.json จาก GitHub..."
+	lBtnLbl.Text = "CHECKING..."
 	task.spawn(function()
-		local ok, msg, expire = verifyKey(keyInput.Text)
+		local ok, msg, exp = verifyKey(keyInput.Text)
 		if ok then
-			State.ExpireTime = expire
-			saveDeviceKey(keyInput.Text, expire)
+			State.ExpireTime = exp
+			State.Unlocked = true
+			saveDeviceKey(keyInput.Text, exp)
 			lStatus.Text = "✅ " .. msg
-			task.wait(0.45)
-			openHubUI()
+			loginWin.Visible = false
+			TopPill.Visible = true
 		else
 			lStatus.Text = "❌ " .. msg
-			lBtnLbl.Text = "UNLOCK / ปลดล็อก"
-			verifying = false
+			lBtnLbl.Text = "ปลดล็อก / UNLOCK"
 		end
 	end)
 end)
 
-connect(Services.UIS.InputBegan, function(input, gp)
-	if gp then return end
-	if input.UserInputType == Enum.UserInputType.MouseButton2 then State.AimActive = true end
-	if input.KeyCode == State.ToggleKey and State.Unlocked then
-		State.IsOpen = not State.IsOpen
-		local hub = gui:FindFirstChild("HubMainFrame")
-		if hub then hub.Visible = State.IsOpen end
-	end
-end)
-connect(Services.UIS.InputEnded, function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton2 then State.AimActive = false end
-end)
-
-connect(Services.Run.RenderStepped, function(dt)
-	applyAimbot(dt)
-	if Warz.HitboxEnabled then applyHitboxes() end
-	applyGodState()
-	if State.Unlocked then
-		local fps = math.floor(1 / math.max(dt, 1 / 240))
-		local ping = 0
-		pcall(function() ping = math.floor(Services.Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
-		PillText.Text = string.format("WARZ HUB  •  %d FPS  •  %d MS  •  %s", fps, ping, formatTimeRemaining(State.ExpireTime, true))
-	end
-end)
-
 task.spawn(function()
-	local savedKey, expire = loadSavedDeviceKey()
-	if savedKey and expire then
-		keyInput.Text = savedKey; refreshKeyMask()
-		State.ExpireTime = expire
-		lStatus.Text = "✅ จำคีย์เครื่องนี้แล้ว"
-		task.wait(0.35)
-		openHubUI()
+	local savedKey, exp = loadSavedDeviceKey()
+	if savedKey and exp then
+		keyInput.Text = savedKey
+		updateMask()
+		State.ExpireTime = exp
+		State.Unlocked = true
+		loginWin.Visible = false
+		TopPill.Visible = true
 	end
 end)
