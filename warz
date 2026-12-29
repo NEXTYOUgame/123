@@ -1,207 +1,477 @@
-local Players = game:GetService("Players")
-local HttpService = game:GetService("HttpService")
-local CoreGui = game:GetService("CoreGui")
+--====================================================================
+--  NEXTYOU HUB  •  Warz Edition (Clean Glass UI + Device Key Lock)
+--  True Head Tracking + Dynamic Run Lead + Instant 1P/3P Lock
+--====================================================================
 
-local LocalPlayer = Players.LocalPlayer
-local KEYS_URL = "https://raw.githubusercontent.com/NEXTYOUgame/123/refs/heads/main/keys.json"
-local SAVE_FILE = "NEXTYOU_KEY.txt"
+local Services = {
+	Players = game:GetService("Players"),
+	Run = game:GetService("RunService"),
+	UIS = game:GetService("UserInputService"),
+	Tween = game:GetService("TweenService"),
+	Stats = game:GetService("Stats"),
+	Teleport = game:GetService("TeleportService"),
+	RbxAnalytics = game:GetService("RbxAnalyticsService"),
+	Http = game:GetService("HttpService"),
+}
 
--- ================= ตัวช่วยโหลด/บันทึกคีย์ในเครื่อง =================
-local function loadSavedKey()
-    if typeof(isfile) == "function" and typeof(readfile) == "function" then
-        local ok, content = pcall(function()
-            if isfile(SAVE_FILE) then
-                return readfile(SAVE_FILE)
-            end
-            return ""
-        end)
-        if ok and type(content) == "string" then
-            return content:gsub("^%s+", ""):gsub("%s+$", ""):upper()
-        end
-    end
-    return ""
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Services.Players.LocalPlayer
+local playerGui = LocalPlayer and (LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10))
+if not playerGui then return end
+
+for _, oldName in ipairs({ "ChopperMenu", "ChopperHub", "ChopperHubUI", "ChopperWarzUI" }) do
+	local old = playerGui:FindFirstChild(oldName)
+	if old then pcall(function() old:Destroy() end) end
 end
 
-local function saveKeyToFile(key)
-    if typeof(writefile) == "function" then
-        pcall(function()
-            writefile(SAVE_FILE, key)
-        end)
-    end
+--==================================================
+-- 1) KEY SYSTEM + GITHUB keys.json + DEVICE MEMORY
+--==================================================
+local KeyConfig = {
+	Enabled = true,
+	KeysUrl = "https://raw.githubusercontent.com/NEXTYOUgame/123/refs/heads/main/keys.json",
+	DiscordInvite = "https://discord.gg/q3DeYcYmDP",
+	TimezoneOffsetHours = 7,
+	SaveFile = "ChopperHub_Warz_DeviceKey.json",
+	Keys = {
+		["6Hxmb1NE"] = { Year = 2027, Month = 12, Day = 31, Hour = 23, Minute = 59 },
+		["CHOPPER-MAI-VIP"] = { Year = 2027, Month = 12, Day = 31, Hour = 23, Minute = 59 },
+		["DEV"] = { Year = 2026, Month = 12, Day = 31, Hour = 23, Minute = 59 },
+	},
+}
+
+local function sanitizeJsonStr(s)
+	return string.gsub(tostring(s or ""), '[\\"\n\r\t]', "")
 end
 
--- ================= ฟังก์ชันตรวจคีย์จาก GitHub =================
-local function verifyKey(inputKey)
-    local cleanKey = tostring(inputKey or ""):gsub("^%s+", ""):gsub("%s+$", ""):upper()
-    if cleanKey == "" then
-        return false, "กรุณากรอกคีย์ก่อนครับ"
-    end
-
-    local ok, raw = pcall(function()
-        return game:HttpGet(KEYS_URL .. "?cb=" .. tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999)))
-    end)
-    if not ok or type(raw) ~= "string" or raw == "" then
-        return false, "เชื่อมต่อเซิร์ฟเวอร์คีย์ไม่สำเร็จ"
-    end
-
-    local decodedOk, data = pcall(function()
-        return HttpService:JSONDecode(raw)
-    end)
-    if not decodedOk or type(data) ~= "table" then
-        return false, "ข้อมูล keys.json อ่านไม่ได้"
-    end
-
-    local entry = data[cleanKey]
-    if type(entry) ~= "table" or type(entry.expireAt) ~= "number" then
-        return false, "ไม่พบคีย์นี้ในระบบ"
-    end
-
-    local nowMs = os.time() * 1000
-    local leftMs = entry.expireAt - nowMs
-    if leftMs <= 0 then
-        return false, "คีย์นี้หมดอายุแล้ว"
-    end
-
-    local leftMins = math.ceil(leftMs / 60000)
-    return true, string.format("ใช้งานได้ (เหลือ ~%d นาที)", leftMins)
+local function getDeviceId()
+	local ok, cid = pcall(function()
+		return Services.RbxAnalytics:GetClientId()
+	end)
+	if ok and type(cid) == "string" and #cid > 0 then
+		return cid
+	end
+	return tostring(LocalPlayer and LocalPlayer.UserId or 0)
 end
 
--- ================= สคริปต์หลักหลังผ่านคีย์ =================
-local function startHub()
-    print("[NEXTYOU HUB] Key verified! Loading main script...")
-    -- วางโค้ด HUB หลักของคุณตรงนี้ หรือเรียก loadstring ของฟีเจอร์หลัก
+local function nowEpoch()
+	return os.time()
 end
 
--- ================= หน้าต่างล็อกอิน (Key GUI) =================
-local function createKeyUI()
-    local parentTarget = CoreGui
-    pcall(function()
-        if gethui then
-            parentTarget = gethui()
-        end
-    end)
-
-    local oldGui = parentTarget:FindFirstChild("NEXTYOU_KeyGui")
-    if oldGui then
-        oldGui:Destroy()
-    end
-
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "NEXTYOU_KeyGui"
-    gui.ResetOnSpawn = false
-    gui.Parent = parentTarget
-
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(0, 360, 0, 210)
-    frame.Position = UDim2.new(0.5, -180, 0.5, -105)
-    frame.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
-    frame.BorderSizePixel = 0
-    frame.Parent = gui
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 12)
-    corner.Parent = frame
-
-    local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -24, 0, 36)
-    title.Position = UDim2.new(0, 12, 0, 10)
-    title.BackgroundTransparency = 1
-    title.Text = "NEXTYOU HUB | KEY SYSTEM"
-    title.TextColor3 = Color3.fromRGB(255, 255, 255)
-    title.Font = Enum.Font.GothamBold
-    title.TextSize = 16
-    title.TextXAlignment = Enum.TextXAlignment.Left
-    title.Parent = frame
-
-    local inputBox = Instance.new("TextBox")
-    inputBox.Size = UDim2.new(1, -24, 0, 42)
-    inputBox.Position = UDim2.new(0, 12, 0, 56)
-    inputBox.BackgroundColor3 = Color3.fromRGB(38, 41, 52)
-    inputBox.Text = loadSavedKey()
-    inputBox.PlaceholderText = "กรอกคีย์ เช่น KEY-0M3F-GAAM"
-    inputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-    inputBox.PlaceholderColor3 = Color3.fromRGB(150, 155, 170)
-    inputBox.Font = Enum.Font.GothamMedium
-    inputBox.TextSize = 14
-    inputBox.ClearTextOnFocus = false
-    inputBox.Parent = frame
-
-    local boxCorner = Instance.new("UICorner")
-    boxCorner.CornerRadius = UDim.new(0, 8)
-    boxCorner.Parent = inputBox
-
-    local statusLabel = Instance.new("TextLabel")
-    statusLabel.Size = UDim2.new(1, -24, 0, 26)
-    statusLabel.Position = UDim2.new(0, 12, 0, 104)
-    statusLabel.BackgroundTransparency = 1
-    statusLabel.Text = "รอตรวจสอบคีย์..."
-    statusLabel.TextColor3 = Color3.fromRGB(190, 200, 220)
-    statusLabel.Font = Enum.Font.Gotham
-    statusLabel.TextSize = 12
-    statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-    statusLabel.Parent = frame
-
-    local verifyBtn = Instance.new("TextButton")
-    verifyBtn.Size = UDim2.new(0.58, -14, 0, 42)
-    verifyBtn.Position = UDim2.new(0, 12, 0, 146)
-    verifyBtn.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
-    verifyBtn.Text = "ยืนยันคีย์"
-    verifyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    verifyBtn.Font = Enum.Font.GothamBold
-    verifyBtn.TextSize = 14
-    verifyBtn.Parent = frame
-
-    local vCorner = Instance.new("UICorner")
-    vCorner.CornerRadius = UDim.new(0, 8)
-    vCorner.Parent = verifyBtn
-
-    local copyUrlBtn = Instance.new("TextButton")
-    copyUrlBtn.Size = UDim2.new(0.42, -14, 0, 42)
-    copyUrlBtn.Position = UDim2.new(0.58, 2, 0, 146)
-    copyUrlBtn.BackgroundColor3 = Color3.fromRGB(55, 60, 75)
-    copyUrlBtn.Text = "คัดลอกลิงก์คีย์"
-    copyUrlBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    copyUrlBtn.Font = Enum.Font.GothamBold
-    copyUrlBtn.TextSize = 13
-    copyUrlBtn.Parent = frame
-
-    local cCorner = Instance.new("UICorner")
-    cCorner.CornerRadius = UDim.new(0, 8)
-    cCorner.Parent = copyUrlBtn
-
-    copyUrlBtn.MouseButton1Click:Connect(function()
-        if typeof(setclipboard) == "function" then
-            setclipboard(KEYS_URL)
-            statusLabel.Text = "คัดลอกลิงก์ keys.json แล้ว"
-            statusLabel.TextColor3 = Color3.fromRGB(120, 220, 160)
-        end
-    end)
-
-    local busy = false
-    verifyBtn.MouseButton1Click:Connect(function()
-        if busy then return end
-        busy = true
-        verifyBtn.Text = "กำลังตรวจ..."
-        statusLabel.Text = "กำลังดึงข้อมูลจาก GitHub..."
-        statusLabel.TextColor3 = Color3.fromRGB(230, 210, 120)
-
-        task.spawn(function()
-            local ok, msg = verifyKey(inputBox.Text)
-            if ok then
-                saveKeyToFile(inputBox.Text:upper())
-                statusLabel.Text = "✅ " .. msg
-                statusLabel.TextColor3 = Color3.fromRGB(110, 230, 150)
-                task.wait(0.7)
-                gui:Destroy()
-                startHub()
-            else
-                statusLabel.Text = "❌ " .. msg
-                statusLabel.TextColor3 = Color3.fromRGB(255, 110, 110)
-                verifyBtn.Text = "ยืนยันคีย์"
-                busy = false
-            end
-        end)
-    end)
+local function normalizeExpireEpoch(expireVal)
+	local n = tonumber(expireVal)
+	if not n then return nil end
+	if n > 1e12 then
+		return math.floor(n / 1000)
+	end
+	return math.floor(n)
 end
 
-createKeyUI()
+local function formatTimeRemaining(expireEpoch, compact)
+	if not expireEpoch or expireEpoch == math.huge then
+		return compact and "INF" or "ไม่จำกัดเวลา"
+	end
+	local diff = math.floor(expireEpoch - nowEpoch())
+	if diff <= 0 then
+		return compact and "EXPIRED" or "หมดอายุแล้ว"
+	end
+	local totalMinutes = math.ceil(diff / 60)
+	local days = math.floor(diff / 86400)
+	local hours = math.floor((diff % 86400) / 3600)
+	local mins = math.floor((diff % 3600) / 60)
+	local secs = diff % 60
+
+	if compact then
+		if days > 0 then return string.format("%dd %dh %dm", days, hours, mins)
+		elseif hours > 0 then return string.format("%dh %dm", hours, mins)
+		else return string.format("%dm %ds", mins, secs) end
+	end
+
+	if days > 0 then
+		return string.format("เหลือ %d วัน %d ชม. %d นาที (รวม %d นาที)", days, hours, mins, totalMinutes)
+	elseif hours > 0 then
+		return string.format("เหลือ %d ชม. %d นาที (รวม %d นาที)", hours, mins, totalMinutes)
+	else
+		return string.format("เหลือ %d นาที %d วินาที", mins, secs)
+	end
+end
+
+local function fetchRemoteKeys()
+	local ok, raw = pcall(function()
+		local url = KeyConfig.KeysUrl .. "?cb=" .. tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
+		return game:HttpGet(url)
+	end)
+	if not ok or type(raw) ~= "string" or raw == "" then
+		return nil
+	end
+	local decodedOk, parsed = pcall(function()
+		return Services.Http:JSONDecode(raw)
+	end)
+	if decodedOk and type(parsed) == "table" then
+		return parsed
+	end
+	return nil
+end
+
+local function verifyKey(rawKey)
+	if not KeyConfig.Enabled then
+		return true, "ข้ามระบบคีย์แล้ว", math.huge
+	end
+	local key = string.upper(string.gsub(tostring(rawKey or ""), "%s+", ""))
+	if key == "" then
+		return false, "กรุณากรอกคีย์", 0
+	end
+
+	-- 1) ตรวจจาก GitHub keys.json ก่อน
+	local remote = fetchRemoteKeys()
+	if remote then
+		local entry = remote[key]
+		if type(entry) == "table" then
+			local expEpoch = normalizeExpireEpoch(entry.expireAt)
+			if not expEpoch then
+				return false, "ข้อมูลวันหมดอายุของคีย์ไม่ถูกต้อง", 0
+			end
+			if nowEpoch() > expEpoch then
+				return false, "คีย์นี้หมดอายุแล้ว", expEpoch
+			end
+			return true, "ปลดล็อกสำเร็จ (GitHub)", expEpoch
+		end
+		return false, "ไม่พบคีย์ใน keys.json", 0
+	end
+
+	-- 2) สำรองเฉพาะคีย์ออฟไลน์ในเครื่องหากโหลด GitHub ไม่ได้
+	local info = KeyConfig.Keys[key] or KeyConfig.Keys[tostring(rawKey or "")]
+	if not info then
+		return false, "โหลด keys.json ไม่สำเร็จ / คีย์ไม่ถูกต้อง", 0
+	end
+	local expire = os.time({
+		year = info.Year,
+		month = info.Month,
+		day = info.Day,
+		hour = info.Hour,
+		min = info.Minute,
+		sec = 59,
+	})
+	if nowEpoch() > expire then
+		return false, "คีย์นี้หมดอายุแล้ว", expire
+	end
+	return true, "ปลดล็อกสำเร็จ (Offline)", expire
+end
+
+local function saveDeviceKey(rawKey, expire)
+	local clean = sanitizeJsonStr(string.upper(string.gsub(tostring(rawKey or ""), "%s+", "")))
+	local dev = sanitizeJsonStr(getDeviceId())
+	local expNum = (expire == math.huge) and 9999999999 or (tonumber(expire) or 0)
+	local payload = string.format('{"device":"%s","key":"%s","expire":%d}', dev, clean, expNum)
+	if writefile then
+		pcall(writefile, KeyConfig.SaveFile, payload)
+	end
+	if getgenv then
+		pcall(function()
+			getgenv().ChopperWarzSavedKey = { device = dev, key = clean, expire = expNum }
+		end)
+	end
+end
+
+local function loadSavedDeviceKey()
+	local devId = getDeviceId()
+	local data = nil
+	if isfile and readfile then
+		local okExists, exists = pcall(isfile, KeyConfig.SaveFile)
+		if okExists and exists then
+			local okRead, raw = pcall(readfile, KeyConfig.SaveFile)
+			if okRead and type(raw) == "string" then
+				local d = string.match(raw, '"device"%s*:%s*"([^"]+)"')
+				local k = string.match(raw, '"key"%s*:%s*"([^"]+)"')
+				local e = tonumber(string.match(raw, '"expire"%s*:%s*([%d%.]+)') or "0")
+				if d and k then
+					data = { device = d, key = k, expire = e }
+				end
+			end
+		end
+	end
+	if not data and getgenv and type(getgenv().ChopperWarzSavedKey) == "table" then
+		data = getgenv().ChopperWarzSavedKey
+	end
+	if not data or data.device ~= devId then
+		return nil
+	end
+	if data.expire and nowEpoch() <= data.expire then
+		local ok, _, expire = verifyKey(data.key)
+		if ok then
+			return data.key, expire
+		end
+	end
+	return nil
+end
+
+--==================================================
+-- 2) WARZ STATE & CONFIG
+--==================================================
+local isTouchDevice = Services.UIS.TouchEnabled and not Services.UIS.MouseEnabled
+
+local State = {
+	ExpireTime = 0,
+	Destroyed = false,
+	Unlocked = false,
+	IsOpen = false,
+	ToggleKey = Enum.KeyCode.Insert,
+	WaitingForToggleKey = false,
+	RevealKey = false,
+	UserScale = 1.0,
+	AimActive = false,
+	ToggleAimState = true,
+	LockedPart = nil,
+	LastTargetPos = nil,
+	LastTargetTime = nil,
+}
+
+local Warz = {
+	SpeedEnabled = false,
+	SpeedValue = 16,
+	FOVEnabled = false,
+	FOVValue = 70,
+	FOVShow = true,
+	FOVRadius = 160,
+	FOVColor = Color3.fromRGB(168, 85, 247),
+	CrosshairShow = true,
+	AimEnabled = false,
+	AimMode = isTouchDevice and "Auto" or "RMB",
+	AimSensitivity = 100,
+	AimPrediction = 0.11,
+	AimLeadMultiplier = 1.35,
+	AimHeadOffset = 0.42,
+	AimTargetPart = "Head",
+	AimVisibleOnly = false,
+	AimTeamCheck = true,
+	AimBoneTracking = true,
+	AimFirstPersonSnap = true,
+	AimSnapDirect = true,
+	ESPEnabled = false,
+	ESPMaxDistance = 1200,
+	ESPColor = Color3.fromRGB(168, 85, 247),
+	HitboxEnabled = false,
+	HitboxSize = 20,
+	GodEnabled = false,
+}
+
+local Themes = {
+	Dark = {
+		Glass = Color3.fromRGB(18, 20, 24),
+		Card = Color3.fromRGB(24, 26, 31),
+		Accent = Color3.fromRGB(255, 255, 255),
+		Text = Color3.fromRGB(248, 250, 252),
+		SubText = Color3.fromRGB(165, 171, 182),
+		Muted = Color3.fromRGB(110, 116, 128),
+		StrokeTop = Color3.fromRGB(255, 255, 255),
+		StrokeDim = Color3.fromRGB(72, 76, 86),
+	},
+}
+local Theme = Themes.Dark
+local connections = {}
+local function connect(sig, fn) local c = sig:Connect(fn); table.insert(connections, c); return c end
+local function new(className, props, parent)
+	local inst = Instance.new(className)
+	if inst:IsA("GuiObject") then inst.BorderSizePixel = 0 end
+	if inst:IsA("TextButton") then inst.AutoButtonColor = false; inst.Text = "" end
+	for k, v in pairs(props or {}) do pcall(function() inst[k] = v end) end
+	if parent then inst.Parent = parent end
+	return inst
+end
+local function corner(parent, r) return new("UICorner", { CornerRadius = r == "full" and UDim.new(1, 0) or UDim.new(0, r or 12) }, parent) end
+local function stroke(parent, color, thickness, transparency)
+	return new("UIStroke", { Color = color or Theme.StrokeDim, Thickness = thickness or 1, Transparency = transparency or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, parent)
+end
+local function label(parent, txt, size, color, font, pos, sz, alignX)
+	return new("TextLabel", {
+		BackgroundTransparency = 1, Text = txt or "", TextSize = size or 13, TextColor3 = color or Theme.Text,
+		Font = font or Enum.Font.Gotham, Position = pos or UDim2.new(), Size = sz or UDim2.fromScale(1, 1),
+		TextXAlignment = alignX or Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+	}, parent)
+end
+
+--==================================================
+-- 3) ROOT GUI, TOP PILL & AIM LOOP
+--==================================================
+local gui = new("ScreenGui", {
+	Name = "ChopperWarzUI",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 10000,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, playerGui)
+
+local TopPill = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12),
+	Size = UDim2.fromOffset(410, 30), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.2, Visible = false, ZIndex = 60,
+}, gui)
+corner(TopPill, "full"); stroke(TopPill, Theme.StrokeDim, 1, 0.3)
+local PillText = label(TopPill, "WARZ HUB • READY", 11, Theme.Text, Enum.Font.GothamBold, UDim2.fromOffset(12, 0), UDim2.new(1, -24, 1, 0), Enum.TextXAlignment.Center)
+PillText.ZIndex = 61
+
+local function getCamera()
+	local cam = workspace.CurrentCamera
+	if cam then Camera = cam end
+	return Camera
+end
+
+local function isSameTeam(plr)
+	if not Warz.AimTeamCheck or not LocalPlayer or plr == LocalPlayer then return false end
+	if LocalPlayer.Team and plr.Team and LocalPlayer.Team == plr.Team then return true end
+	return false
+end
+
+local function getClosestTargetInFOV()
+	local cam = getCamera()
+	if not cam then return nil, nil end
+	local center = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5)
+	local bestPart, bestPos, bestDist = nil, nil, Warz.FOVRadius
+	for _, plr in ipairs(Services.Players:GetPlayers()) do
+		if plr ~= LocalPlayer and not isSameTeam(plr) and plr.Character then
+			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+			local head = plr.Character:FindFirstChild("Head")
+			if hum and hum.Health > 0 and head and head:IsA("BasePart") then
+				local pos, onScreen = cam:WorldToViewportPoint(head.Position + Vector3.new(0, Warz.AimHeadOffset, 0))
+				if onScreen and pos.Z > 0 then
+					local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
+					if d < bestDist then
+						bestDist = d
+						bestPart = head
+						bestPos = head.Position + Vector3.new(0, Warz.AimHeadOffset, 0)
+					end
+				end
+			end
+		end
+	end
+	return bestPart, bestPos
+end
+
+local function applyAimbot()
+	if not State.Unlocked or State.Destroyed or not Warz.AimEnabled then return end
+	if Warz.AimMode == "RMB" and not State.AimActive then return end
+	if Warz.AimMode == "Toggle" and not State.ToggleAimState then return end
+	local cam = getCamera()
+	local _, targetPos = getClosestTargetInFOV()
+	if cam and targetPos then
+		cam.CFrame = CFrame.lookAt(cam.CFrame.Position, targetPos)
+	end
+end
+
+connect(Services.UIS.InputBegan, function(input, gp)
+	if gp then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then State.AimActive = true end
+	if input.KeyCode == State.ToggleKey and State.Unlocked then
+		State.IsOpen = not State.IsOpen
+		local hub = gui:FindFirstChild("HubMainFrame")
+		if hub then hub.Visible = State.IsOpen end
+	end
+end)
+
+connect(Services.UIS.InputEnded, function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then State.AimActive = false end
+end)
+
+connect(Services.Run.RenderStepped, function()
+	applyAimbot()
+	if State.Unlocked then
+		PillText.Text = string.format("NEXTYOU WARZ • AIM:%s • %s",
+			Warz.AimEnabled and "ON" or "OFF",
+			formatTimeRemaining(State.ExpireTime, true)
+		)
+	end
+end)
+
+--==================================================
+-- 4) LOGIN GATE (KEY SYSTEM)
+--==================================================
+local loginWin = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(410, 260), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.14, Visible = true, ZIndex = 80,
+}, gui)
+corner(loginWin, 18); stroke(loginWin, Theme.StrokeDim, 1.2, 0.25)
+
+label(loginWin, "NEXTYOU HUB • WARZ", 18, Theme.Text, Enum.Font.GothamBlack, UDim2.fromOffset(22, 20), UDim2.fromOffset(300, 24)).ZIndex = 82
+label(loginWin, "GitHub keys.json + Device Key Lock", 11, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(22, 45), UDim2.fromOffset(350, 16)).ZIndex = 82
+
+local keyInput = new("TextBox", {
+	Position = UDim2.fromOffset(22, 82), Size = UDim2.new(1, -44, 0, 46),
+	BackgroundColor3 = Theme.Card, Text = "", PlaceholderText = "วางคีย์ เช่น KEY-0M3F-GAAM",
+	TextColor3 = Theme.Text, PlaceholderColor3 = Theme.Muted, Font = Enum.Font.GothamBold, TextSize = 14,
+	ClearTextOnFocus = false, ZIndex = 82,
+}, loginWin)
+corner(keyInput, 10)
+
+local statusLbl = label(loginWin, "พร้อมตรวจสอบคีย์...", 12, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(22, 136), UDim2.new(1, -44, 0, 22))
+statusLbl.ZIndex = 82
+
+local submitBtn = new("TextButton", {
+	Position = UDim2.fromOffset(22, 174), Size = UDim2.new(1, -44, 0, 46),
+	BackgroundColor3 = Color3.fromRGB(88, 101, 242), ZIndex = 82,
+}, loginWin)
+corner(submitBtn, 10)
+local submitLbl = label(submitBtn, "ยืนยันคีย์ / UNLOCK", 14, Color3.new(1, 1, 1), Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+submitLbl.ZIndex = 83
+
+local function openHubUI()
+	State.Unlocked = true
+	State.IsOpen = true
+	loginWin.Visible = false
+	TopPill.Visible = true
+
+	local hub = new("Frame", {
+		Name = "HubMainFrame",
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(300, 190), BackgroundColor3 = Theme.Glass, BackgroundTransparency = 0.14, ZIndex = 50,
+	}, gui)
+	corner(hub, 14); stroke(hub, Theme.StrokeDim, 1.2, 0.25)
+	label(hub, "NEXTYOU WARZ MENU", 15, Theme.Text, Enum.Font.GothamBlack, UDim2.fromOffset(16, 14), UDim2.fromOffset(250, 22)).ZIndex = 52
+
+	local aimBtn = new("TextButton", {
+		Position = UDim2.fromOffset(16, 52), Size = UDim2.new(1, -32, 0, 42),
+		BackgroundColor3 = Theme.Card, ZIndex = 52,
+	}, hub)
+	corner(aimBtn, 10)
+	local aimLbl = label(aimBtn, "Aimbot: OFF", 13, Theme.Text, Enum.Font.GothamBold, UDim2.new(), UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+	aimLbl.ZIndex = 53
+	aimBtn.Activated:Connect(function()
+		Warz.AimEnabled = not Warz.AimEnabled
+		aimLbl.Text = "Aimbot: " .. (Warz.AimEnabled and "ON" or "OFF")
+	end)
+
+	label(hub, "กด Insert เพื่อซ่อน/เปิดเมนู", 11, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(16, 112), UDim2.new(1, -32, 0, 20)).ZIndex = 52
+end
+
+local busy = false
+submitBtn.Activated:Connect(function()
+	if busy then return end
+	busy = true
+	submitLbl.Text = "กำลังตรวจ..."
+	statusLbl.Text = "กำลังดึง keys.json จาก GitHub..."
+
+	task.spawn(function()
+		local ok, msg, expire = verifyKey(keyInput.Text)
+		if ok then
+			State.ExpireTime = expire
+			saveDeviceKey(keyInput.Text, expire)
+			statusLbl.Text = "✅ " .. msg
+			task.wait(0.5)
+			openHubUI()
+		else
+			statusLbl.Text = "❌ " .. msg
+			submitLbl.Text = "ยืนยันคีย์ / UNLOCK"
+			busy = false
+		end
+	end)
+end)
+
+-- Auto-unlock ถ้าเครื่องนี้เคยยืนยันคีย์ที่ยังไม่หมดอายุ
+task.spawn(function()
+	local savedKey, expire = loadSavedDeviceKey()
+	if savedKey and expire then
+		keyInput.Text = savedKey
+		State.ExpireTime = expire
+		statusLbl.Text = "✅ จำคีย์เครื่องนี้แล้ว"
+		task.wait(0.4)
+		openHubUI()
+	end
+end)
