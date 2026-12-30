@@ -22,5 +22,11 @@
     "ownerId": "697756987957706789",
     "pkg": "1d",
     "trial": false
+  },
+  "KEY-C494-Z8QR": {
+    "expireAt": 1798662394713,
+    "ownerId": "1427983972779954299",
+    "pkg": "trial",
+    "trial": true
   }
 }
