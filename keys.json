@@ -4,5 +4,11 @@
     "ownerId": "697756987957706789",
     "pkg": "1h",
     "trial": false
+  },
+  "KEY-DRLH-GJ81": {
+    "expireAt": 1798723397432,
+    "ownerId": "697756987957706789",
+    "pkg": "1d",
+    "trial": false
   }
 }
