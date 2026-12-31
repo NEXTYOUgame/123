@@ -34,5 +34,11 @@
     "ownerId": "697756987957706789",
     "pkg": "trial",
     "trial": true
+  },
+  "KEY-FJ8J-VC0A": {
+    "expireAt": 1798742289531,
+    "ownerId": "web_1",
+    "pkg": "trial",
+    "trial": true
   }
 }
