@@ -18,5 +18,11 @@
     "ownerId": "web_1",
     "pkg": "1d",
     "trial": false
+  },
+  "KEY-WXJN-0MME": {
+    "expireAt": 1798743431938,
+    "ownerId": "web_1",
+    "pkg": "trial",
+    "trial": true
   }
 }
