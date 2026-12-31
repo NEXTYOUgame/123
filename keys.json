@@ -48,5 +48,11 @@
     "ownerId": "web_1",
     "pkg": "30d",
     "trial": false
+  },
+  "KEY-XUET-G3RR": {
+    "expireAt": 1798828470180,
+    "ownerId": "web_1",
+    "pkg": "lifetime",
+    "trial": false
   }
 }
