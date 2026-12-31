@@ -24,5 +24,11 @@
     "ownerId": "web_1",
     "pkg": "trial",
     "trial": true
+  },
+  "KEY-G2HN-LN6M": {
+    "expireAt": 1798743608803,
+    "ownerId": "web_1",
+    "pkg": "trial",
+    "trial": true
   }
 }
