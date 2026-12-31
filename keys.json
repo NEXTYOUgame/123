@@ -40,5 +40,11 @@
     "ownerId": "web_1",
     "pkg": "trial",
     "trial": true
+  },
+  "KEY-IWFX-KXPZ": {
+    "expireAt": 1798742292784,
+    "ownerId": "web_1",
+    "pkg": "trial",
+    "trial": true
   }
 }
