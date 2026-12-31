@@ -12,59 +12,5 @@
     "pkg": "dev",
     "trial": false,
     "permanent": true
-  },
-  "KEY-HD8L-M8CU": {
-    "expireAt": 1798827888882,
-    "ownerId": "web_1",
-    "pkg": "1d",
-    "trial": false
-  },
-  "KEY-WXJN-0MME": {
-    "expireAt": 1798743431938,
-    "ownerId": "web_1",
-    "pkg": "trial",
-    "trial": true
-  },
-  "KEY-G2HN-LN6M": {
-    "expireAt": 1798743608803,
-    "ownerId": "web_1",
-    "pkg": "trial",
-    "trial": true
-  },
-  "KEY-EOM0-1ZVU": {
-    "expireAt": 1798743718197,
-    "ownerId": "web_1",
-    "pkg": "trial",
-    "trial": true
-  },
-  "KEY-Y69G-SYCG": {
-    "expireAt": 1801333936515,
-    "ownerId": "web_1",
-    "pkg": "30d",
-    "trial": false
-  },
-  "KEY-NP43-5UED": {
-    "expireAt": 1801334061592,
-    "ownerId": "web_1",
-    "pkg": "30d",
-    "trial": false
-  },
-  "KEY-XUET-G3RR": {
-    "expireAt": 1798828470180,
-    "ownerId": "web_1",
-    "pkg": "lifetime",
-    "trial": false
-  },
-  "KEY-D34I-F4IU": {
-    "expireAt": 1798828644922,
-    "ownerId": "web_1",
-    "pkg": "lifetime",
-    "trial": false
-  },
-  "KEY-UW81-IB09": {
-    "expireAt": 1801334416168,
-    "ownerId": "web_1",
-    "pkg": "30d",
-    "trial": false
   }
 }
