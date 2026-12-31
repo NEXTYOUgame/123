@@ -52,5 +52,11 @@
     "ownerId": "web_1",
     "pkg": "trial",
     "trial": true
+  },
+  "KEY-PZV3-CGE8": {
+    "expireAt": 1799345398495,
+    "ownerId": "web_1",
+    "pkg": "เช่า 7 วัน",
+    "trial": false
   }
 }
