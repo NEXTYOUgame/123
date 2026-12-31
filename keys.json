@@ -1,62 +1,16 @@
 {
-  "KEY-0M3F-GAAM": {
-    "expireAt": 1798579236126,
-    "ownerId": "697756987957706789",
-    "pkg": "1h",
-    "trial": false
+  "nextyou": {
+    "expireAt": null,
+    "ownerId": "dev",
+    "pkg": "dev",
+    "trial": false,
+    "permanent": true
   },
-  "KEY-DRLH-GJ81": {
-    "expireAt": 1798723397432,
-    "ownerId": "697756987957706789",
-    "pkg": "1d",
-    "trial": false
-  },
-  "KEY-K4X2-Q62E": {
-    "expireAt": 1798725780705,
-    "ownerId": "697756987957706789",
-    "pkg": "1d",
-    "trial": false
-  },
-  "KEY-S3GJ-F1JJ": {
-    "expireAt": 1798726823380,
-    "ownerId": "697756987957706789",
-    "pkg": "1d",
-    "trial": false
-  },
-  "KEY-C494-Z8QR": {
-    "expireAt": 1798662394713,
-    "ownerId": "1427983972779954299",
-    "pkg": "trial",
-    "trial": true
-  },
-  "KEY-SW5E-59UN": {
-    "expireAt": 1798690176378,
-    "ownerId": "697756987957706789",
-    "pkg": "trial",
-    "trial": true
-  },
-  "KEY-FJ8J-VC0A": {
-    "expireAt": 1798742289531,
-    "ownerId": "web_1",
-    "pkg": "trial",
-    "trial": true
-  },
-  "KEY-IWFX-KXPZ": {
-    "expireAt": 1798742292784,
-    "ownerId": "web_1",
-    "pkg": "trial",
-    "trial": true
-  },
-  "KEY-LCCQ-JBSJ": {
-    "expireAt": 1798742388290,
-    "ownerId": "web_1",
-    "pkg": "trial",
-    "trial": true
-  },
-  "KEY-PZV3-CGE8": {
-    "expireAt": 1799345398495,
-    "ownerId": "web_1",
-    "pkg": "เช่า 7 วัน",
-    "trial": false
+  "KEY-DEV-7K9M": {
+    "expireAt": null,
+    "ownerId": "dev",
+    "pkg": "dev",
+    "trial": false,
+    "permanent": true
   }
 }
