@@ -18,5 +18,11 @@
     "ownerId": "web_1",
     "pkg": "1d",
     "trial": false
+  },
+  "KEY-DSZS-WFW0": {
+    "expireAt": 1798752115329,
+    "ownerId": "web_2",
+    "pkg": "trial",
+    "trial": true
   }
 }
