@@ -30,5 +30,11 @@
     "ownerId": "web_1",
     "pkg": "trial",
     "trial": true
+  },
+  "KEY-EOM0-1ZVU": {
+    "expireAt": 1798743718197,
+    "ownerId": "web_1",
+    "pkg": "trial",
+    "trial": true
   }
 }
