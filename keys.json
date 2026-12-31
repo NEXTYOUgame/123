@@ -36,5 +36,11 @@
     "ownerId": "web_1",
     "pkg": "trial",
     "trial": true
+  },
+  "KEY-Y69G-SYCG": {
+    "expireAt": 1801333936515,
+    "ownerId": "web_1",
+    "pkg": "30d",
+    "trial": false
   }
 }
