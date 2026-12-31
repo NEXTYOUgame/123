@@ -12,5 +12,11 @@
     "pkg": "dev",
     "trial": false,
     "permanent": true
+  },
+  "KEY-RSC8-VE9D": {
+    "expireAt": 1798836116926,
+    "ownerId": "web_1",
+    "pkg": "1d",
+    "trial": false
   }
 }
