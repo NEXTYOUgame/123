@@ -18,5 +18,11 @@
     "ownerId": "web_1",
     "pkg": "7d",
     "trial": false
+  },
+  "KEY-9M09-J46C": {
+    "expireAt": 1798835998743,
+    "ownerId": "web_1",
+    "pkg": "1d",
+    "trial": false
   }
 }
