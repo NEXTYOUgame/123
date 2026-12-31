@@ -54,5 +54,11 @@
     "ownerId": "web_1",
     "pkg": "lifetime",
     "trial": false
+  },
+  "KEY-D34I-F4IU": {
+    "expireAt": 1798828644922,
+    "ownerId": "web_1",
+    "pkg": "lifetime",
+    "trial": false
   }
 }
