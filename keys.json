@@ -42,5 +42,11 @@
     "ownerId": "web_1",
     "pkg": "30d",
     "trial": false
+  },
+  "KEY-NP43-5UED": {
+    "expireAt": 1801334061592,
+    "ownerId": "web_1",
+    "pkg": "30d",
+    "trial": false
   }
 }
