@@ -48,5 +48,11 @@
     "ownerId": "1584870272744558746",
     "pkg": "trial",
     "trial": true
+  },
+  "KEY-PKYC-O3U6": {
+    "expireAt": 1798975662324,
+    "ownerId": "web_4",
+    "pkg": "1d",
+    "trial": false
   }
 }
