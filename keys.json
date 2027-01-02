@@ -24,5 +24,11 @@
     "ownerId": "web_2",
     "pkg": "trial",
     "trial": true
+  },
+  "KEY-5EWZ-FTBX": {
+    "expireAt": 1798870191476,
+    "ownerId": "web_4",
+    "pkg": "trial",
+    "trial": true
   }
 }
