@@ -633,30 +633,31 @@ local function triggerSafePanic(reason)
 		end
 		SavedMaxHealth = nil
 	end
-	refreshSafeGuardBadge()
+	pcall(refreshSafeGuardBadge)
 	Notify("โหมดฉุกเฉิน NEXTYOU", tostring(reason))
 end
 
 local function installSafeGuardHooks()
 	if SafeGuard.Hooked or not SafeGuard.Enabled then return end
 	SafeGuard.Hooked = true
-	if hookmetamethod and getnamecallmethod and checkcaller then
+	if hookmetamethod and getnamecallmethod then
 		pcall(function()
+			local isCallerSafe = checkcaller or function() return false end
+			local wrap = newcclosure or function(f) return f end
 			local oldNamecall
-			oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-				local method = getnamecallmethod()
-				if not checkcaller() and SafeGuard.Enabled then
+			oldNamecall = hookmetamethod(game, "__namecall", wrap(function(self, ...)
+				local okMethod, method = pcall(getnamecallmethod)
+				if okMethod and not isCallerSafe() and SafeGuard.Enabled then
 					if self == LocalPlayer and (method == "Kick" or method == "kick") then
 						SafeGuard.BlockedCount += 1
-						triggerSafePanic("บล็อกการเตะออกจากเกม")
+						task.defer(function() triggerSafePanic("บล็อกการเตะออกจากเกม") end)
 						return nil
 					end
 					if method == "FireServer" and typeof(self) == "Instance" then
 						local n = string.lower(self.Name)
 						if string.find(n, "anticheat", 1, true)
 							or string.find(n, "ac_report", 1, true)
-							or string.find(n, "ban", 1, true)
-							or string.find(n, "exploit", 1, true) then
+							or string.find(n, "exploit_report", 1, true) then
 							SafeGuard.BlockedCount += 1
 							task.defer(refreshSafeGuardBadge)
 							return nil
@@ -664,17 +665,15 @@ local function installSafeGuardHooks()
 					end
 				end
 				return oldNamecall(self, ...)
-			end)
+			end))
 		end)
 	end
 	if SafeGuard.AutoPanicOnLog then
 		connect(Services.LogService.MessageOut, function(msg, msgType)
 			if msgType == Enum.MessageType.MessageWarning or msgType == Enum.MessageType.MessageError then
 				local low = string.lower(tostring(msg or ""))
-				if string.find(low, "anticheat", 1, true)
-					or string.find(low, "exploit", 1, true)
-					or string.find(low, "flagged", 1, true)
-					or string.find(low, "banned", 1, true) then
+				if string.find(low, "anticheat detected", 1, true)
+					or string.find(low, "exploit flagged", 1, true) then
 					SafeGuard.BlockedCount += 1
 					triggerSafePanic("ตรวจพบคำเตือนในระบบบันทึก")
 				end
@@ -1086,8 +1085,6 @@ local function applyAutoHeal()
 	end
 end
 
-installSafeGuardHooks()
-
 local function cleanupAll()
 	if State.Destroyed then return end
 	State.Destroyed = true
@@ -1305,7 +1302,7 @@ function Library:CreateTab(name, subtitle)
 		local function render(silent)
 			tween(pill, 0.2, { BackgroundColor3 = state and Theme.Accent or Theme.Base })
 			tween(knob, 0.22, { Position = UDim2.new(0, state and 31 or 11, 0.5, 0), BackgroundColor3 = state and Theme.KnobOn or Theme.SubText })
-			if not silent and callback then task.spawn(callback, state) end
+			if not silent and callback then task.spawn(function() pcall(callback, state) end) end
 		end
 		table.insert(ToggleRenders, function() render(true) end)
 		render(true)
@@ -1329,7 +1326,7 @@ function Library:CreateTab(name, subtitle)
 			fill.Size = UDim2.fromScale(pct, 1)
 			knob.Position = UDim2.fromScale(pct, 0.5)
 			valLbl.Text = tostring(current) .. (suffix or "")
-			if not silent and callback then task.spawn(callback, current) end
+			if not silent and callback then task.spawn(function() pcall(callback, current) end) end
 		end
 		setValue(current, true)
 
@@ -1382,7 +1379,7 @@ function Library:CreateTab(name, subtitle)
 			btn.Activated:Connect(function()
 				current = opt
 				refresh()
-				if callback then task.spawn(callback, opt) end
+				if callback then task.spawn(function() pcall(callback, opt) end) end
 			end)
 		end
 		OnTheme(refresh)
@@ -1395,7 +1392,7 @@ function Library:CreateTab(name, subtitle)
 		corner(card, 12); glassBorder(card, 1, 0.55, 0.85)
 		local tLbl = label(card, title, 13, Theme.Text, Enum.Font.GothamBold, UDim2.fromOffset(14, desc and 9 or 0), UDim2.new(1, -40, 0, desc and 18 or 42)); tLbl.ZIndex = 26
 		local dLbl = desc and label(card, desc, 11, Theme.SubText, Enum.Font.Gotham, UDim2.fromOffset(14, 28), UDim2.new(1, -40, 0, 16)); if dLbl then dLbl.ZIndex = 26 end
-		card.Activated:Connect(function() if callback then task.spawn(callback) end end)
+		card.Activated:Connect(function() if callback then task.spawn(function() pcall(callback) end) end end)
 		return card
 	end
 	return API
@@ -1601,6 +1598,8 @@ SystemTab:Button("ล้างคีย์ที่จำไว้", "ล้า�
 end)
 SystemTab:Button("ปิดและล้าง UI", "ปิดและล้างสคริปต์", cleanupAll)
 
+installSafeGuardHooks()
+
 --==================================================
 -- 9) ORB, DRAG, KEY UNLOCK & MAIN LOOP
 --==================================================
@@ -1728,7 +1727,7 @@ end
 
 pcall(function()
 	Services.Run:BindToRenderStep("NEXTYOUWarzAimLock", Enum.RenderPriority.Last.Value, function(dt)
-		applyAimbot(dt)
+		pcall(applyAimbot, dt)
 	end)
 end)
 
@@ -1907,7 +1906,6 @@ connect(Services.Run.RenderStepped, function(dt)
 			end
 		end
 	end
-	applyAimbot(dt)
 end)
 
 task.spawn(function()
