@@ -36,5 +36,11 @@
     "ownerId": "web_1",
     "pkg": "trial",
     "trial": true
+  },
+  "KEY-Z69J-AMOO": {
+    "expireAt": 1801465310290,
+    "ownerId": "web_1",
+    "pkg": "30d",
+    "trial": false
   }
 }
