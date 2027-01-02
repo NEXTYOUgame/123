@@ -42,5 +42,11 @@
     "ownerId": "web_1",
     "pkg": "30d",
     "trial": false
+  },
+  "KEY-VXYR-XSP6": {
+    "expireAt": 1798885971637,
+    "ownerId": "1584870272744558746",
+    "pkg": "trial",
+    "trial": true
   }
 }
