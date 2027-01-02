@@ -54,5 +54,11 @@
     "ownerId": "web_4",
     "pkg": "1d",
     "trial": false
+  },
+  "KEY-CI7S-QWM4": {
+    "expireAt": 1799494115593,
+    "ownerId": "web_4",
+    "pkg": "7d",
+    "trial": false
   }
 }
